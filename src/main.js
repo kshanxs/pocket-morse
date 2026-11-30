@@ -300,17 +300,18 @@ function tapPaddle(sym, btnEl) {
 btnDotPaddle.addEventListener('click', () => tapPaddle('.', btnDotPaddle));
 btnDashPaddle.addEventListener('click', () => tapPaddle('-', btnDashPaddle));
 
-// Keyboard controls (Spacebar, J/Right = Dot, K/Left = Dash)
+// Keyboard controls (Space = key, G or Left = dash, H or Right = dot)
 window.addEventListener('keydown', (e) => {
   const active = document.activeElement;
   if (active && active.tagName === 'INPUT') return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts alone
   if (e.code === 'Space') {
     e.preventDefault();
     if (!e.repeat) handleKeyerDown();
-  } else if (e.key === 'j' || e.key === 'J' || e.code === 'ArrowRight') {
+  } else if (e.code === 'KeyH' || e.code === 'ArrowRight') {
     e.preventDefault();
     if (!e.repeat) tapPaddle('.', btnDotPaddle);
-  } else if (e.key === 'k' || e.key === 'K' || e.code === 'ArrowLeft') {
+  } else if (e.code === 'KeyG' || e.code === 'ArrowLeft') {
     e.preventDefault();
     if (!e.repeat) tapPaddle('-', btnDashPaddle);
   } else if (e.code === 'Backspace') {

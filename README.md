@@ -74,8 +74,8 @@ src/main.js           app state, keyer logic, encode + quiz modes,
 | Input | Action |
 |---|---|
 | Hold `Space` / thumb KEY button | key a letter (short = dot, long = dash) |
-| `J` / `→` or dot paddle | dot |
-| `K` / `←` or dash paddle | dash |
+| `H` / `→` or dot paddle | dot |
+| `G` / `←` or dash paddle | dash |
 | `Backspace` | delete last decoded letter |
 | Tap any LED letter on the board | inspect: plays + lights that letter's path |
 
