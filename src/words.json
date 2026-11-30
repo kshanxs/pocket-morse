@@ -1,0 +1,25 @@
+{
+  "easy": [
+    "A", "I", "AT", "AN", "AM", "IT", "IN", "ME", "MA",
+    "TEA", "TEN", "TIN", "TAN", "MAN", "MEN", "MAT", "MET", "NET", "ANT", "ATE", "EAT", "TIE", "AIM",
+    "NEAT", "TAME", "MEAT", "TEAM", "MATE", "MINT", "MAIN", "NAME", "MEAN", "TIME", "ITEM", "MINE", "NINE", "TENT",
+    "MEANT", "ANIME"
+  ],
+  "medium": [
+    "SO", "GO", "DO", "NO", "US", "OR", "TO", "ON", "IS", "AS", "WE",
+    "DOT", "SUN", "RUN", "DOG", "RED", "SEA", "OWN", "NOW", "WIN", "GUM", "NUT", "SAD",
+    "ROSE", "ROAD", "STAR", "GOOD", "WORD", "SONG", "KING", "WIND", "SNOW", "DRUM", "MOON", "WORK", "WEST", "EAST",
+    "DUSK", "DAWN", "DOOR",
+    "WATER", "DREAM", "SMART", "STORM", "TOWER", "GREEN", "STONE", "RADIO", "SKATE", "TRAIN", "SOUND", "GIANT",
+    "ROUND", "TOAST", "MORSE",
+    "STREAM", "GARDEN", "SUNRISE"
+  ],
+  "hard": [
+    "HI", "BE", "BY", "OF", "UP", "HE", "MY",
+    "YES", "BOX", "FOX", "FUN", "SKY", "JOY", "ZOO", "CAT", "CUP", "HAT", "BIG", "FLY", "KEY",
+    "HELP", "FISH", "BLUE", "CHIP", "JUMP", "QUIZ", "PLAY", "BIRD", "LAMP", "HOPE", "LOVE", "FIVE", "CODE",
+    "CLOCK", "LIGHT", "HAPPY", "VOICE", "ZEBRA", "QUICK", "PIANO", "JUICE", "PHONE", "BEACH", "CLOUD", "HELLO",
+    "SPARK",
+    "PLANET", "PUZZLE", "JUNGLE", "SIGNAL", "VELVET", "RHYTHM"
+  ]
+}

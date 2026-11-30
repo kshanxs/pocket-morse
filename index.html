@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Pocket Morse</title>
-  <meta name="theme-color" content="#e7e7e3" />
+  <meta name="theme-color" content="#d9d9d4" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23d6d6d1'/%3E%3Ccircle cx='5' cy='8' r='2' fill='%232fd16b'/%3E%3Crect x='8.5' y='6.8' width='5' height='2.4' rx='1.2' fill='%23ff5a1f'/%3E%3C/svg%3E" />
   <meta name="description" content="A pocket-sized micro-LED Morse code trainer: key letters on a glowing 26-letter binary tree, listen, encode and quiz yourself." />
   <!-- Apply saved theme & palette before first paint to prevent flash -->
@@ -274,6 +274,8 @@
           <button type="button" class="quiz-letter-badge" id="quizTargetLetter" aria-live="polite" title="Tap to hear target letter">A</button>
           <div class="quiz-meta">
             <div class="quiz-prompt" id="quizPromptText">Key this letter</div>
+            <!-- Words: the word as letter cells, the current one framed -->
+            <div class="quiz-word" id="quizWord" role="status" hidden></div>
             <div class="quiz-hint-text" id="quizHintText" aria-label="Morse hint"></div>
           </div>
           <!-- Scoreboard: a small screen beside the target letter -->
@@ -283,17 +285,32 @@
             <span class="score-cell"><span class="score-label">acc</span><strong id="quizAccuracy">–</strong></span>
           </div>
         </div>
-        <div class="panel-row">
-          <div class="chip-group" id="quizFilter" role="group" aria-label="Letter sets">
-            <button type="button" class="chip filter-chip active" data-filter="">All</button>
-            <button type="button" class="chip filter-chip" data-filter="ETAOINSRHD">Top 10</button>
-            <button type="button" class="chip filter-chip" data-filter="ETIANM">Short</button>
-            <button type="button" class="chip filter-chip" data-filter="BCFJLPQVXYZ">Hard</button>
+        <!-- Choices: what you practise, then the set or level (pick one of each) -->
+        <div class="quiz-controls">
+          <div class="seg quiz-seg" role="group" aria-label="Practise">
+            <button type="button" class="unit-btn" data-unit="letters" aria-pressed="true">Letters</button>
+            <button type="button" class="unit-btn" data-unit="words" aria-pressed="false" title="Whole words, keyed letter by letter">Words</button>
           </div>
-          <div class="chip-group">
-            <button type="button" class="chip chip-quiet" id="btnToggleHint" aria-pressed="false">Hide hint</button>
-            <button type="button" class="chip chip-quiet" id="btnSkipQuiz">Skip</button>
+          <div class="seg quiz-seg" id="quizFilter" role="group" aria-label="Letter set">
+            <button type="button" class="filter-chip" data-filter="" aria-pressed="true">All</button>
+            <button type="button" class="filter-chip" data-filter="ETAOINSRHD" aria-pressed="false">Top 10</button>
+            <button type="button" class="filter-chip" data-filter="ETIANM" aria-pressed="false">Short</button>
+            <button type="button" class="filter-chip" data-filter="BCFJLPQVXYZ" aria-pressed="false">Hard</button>
           </div>
+          <div class="seg quiz-seg" id="quizLevels" role="group" aria-label="Word level" hidden>
+            <button type="button" class="level-chip" data-level="easy" aria-pressed="true" title="Only E T I A N M">Easy</button>
+            <button type="button" class="level-chip" data-level="medium" aria-pressed="false" title="Adds S U R W D K G O">Medium</button>
+            <button type="button" class="level-chip" data-level="hard" aria-pressed="false" title="Every letter">Hard</button>
+          </div>
+        </div>
+        <!-- Options (on / off, with a light) and the skip action -->
+        <div class="quiz-toggles">
+          <button type="button" class="led-key" id="btnQuizEar" aria-pressed="false" title="Hide the letter: listen, then key it">By ear</button>
+          <button type="button" class="led-key" id="btnToggleHint" aria-pressed="true" title="Show the dots and dashes">Hint</button>
+          <button type="button" class="led-key quiz-skip" id="btnSkipQuiz" aria-label="Skip to the next one">
+            Skip
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l5 4-5 4z" /><path d="M11 4v8" /></svg>
+          </button>
         </div>
       </section>
       </div>

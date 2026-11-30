@@ -27,6 +27,7 @@ import {
 } from './tree-hl.js';
 import { agent, setAgentState, triggerAgentBlink, renderAgent } from './agent.js';
 import { spawnBurst } from './fx.js';
+import WORDS from './words.json';
 
 /* =======================================================================
    0. STORAGE & HAPTIC HELPERS
@@ -108,7 +109,14 @@ const state = {
   // Quiz state
   quizTarget: 'A',
   quizFilter: '',
-  quizBlind: false,
+  quizHintOn: true, // show the dots and dashes (and the board target when seeing)
+  quizEar: false, // by ear: the letter is hidden; listen, then key it
+  quizShownAt: 0,
+  quizUnit: 'letters', // 'letters' | 'words'
+  quizLevel: 'easy', // word level: 'easy' | 'medium' | 'hard'
+  quizWord: '',
+  quizWordIdx: 0,
+  quizWordStart: 0,
   quizStreak: 0,
   quizBest: 0,
   quizCorrect: 0,
@@ -244,7 +252,7 @@ function inputSymbol(sym) {
     state.currentCode = '';
     resetGap();
     clearTreeHighlights();
-    setAgentState('ERROR');
+    setAgentState('STUCK');
     AudioEngine.playChime(false);
     buzz([24, 30, 24]);
     renderReadout();
@@ -280,7 +288,7 @@ function commitCurrentLetter() {
 
   if (!node) {
     clearTreeHighlights();
-    setAgentState('ERROR');
+    setAgentState('STUCK');
     renderReadout();
     return;
   }
@@ -292,7 +300,7 @@ function commitCurrentLetter() {
     state.decodedText += node.id;
     renderReadout();
     shimmerCommitPath(code, isIdle);
-    setAgentState('DECODED', { duration: 0.9 });
+    setAgentState('DONE');
     burstAtReadout();
   }
 }
@@ -425,8 +433,11 @@ window.addEventListener('keydown', (e) => {
   if (active && active.tagName === 'INPUT') return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'Space') {
-    if (active && active.tagName === 'BUTTON' && active !== thumbBtn) return;
+    // Space is always the KEY, even when another button has focus, so it never
+    // presses whatever was clicked last (Enter still activates a focused button).
+    // Keying also drops that leftover focus, so no focus ring appears on it.
     e.preventDefault();
+    if (active && active !== document.body && active !== thumbBtn) active.blur();
     if (!e.repeat) handleKeyerDown();
   } else if (e.code === 'KeyH' || e.code === 'ArrowRight') {
     e.preventDefault();
@@ -701,6 +712,7 @@ async function startEncodePlayback() {
   if (state.encodeRunId === runId) {
     renderEncodeChars(raw, raw.length);
     state.isPlayingEncode = false;
+    setAgentState('DONE');
     btnPlayEncode.classList.remove('stop-mode');
     playEncodeLabel.textContent = 'Play';
     state.inspectLabel = '';
@@ -733,7 +745,10 @@ encodeInput.addEventListener('input', () => {
     flashEncodeNote(/[^a-zA-Z ]/.test(v) ? 'letters a–z only' : '');
   }
   updateEncodeCount();
-  if (!state.isPlayingEncode) renderEncodeChars(encodeInput.value, -1);
+  if (!state.isPlayingEncode) {
+    renderEncodeChars(encodeInput.value, -1);
+    setAgentState('TYPING', { text: encodeInput.value });
+  }
 });
 
 encodeInput.addEventListener('keydown', (e) => {
@@ -845,6 +860,9 @@ const elQuizBest = document.getElementById('quizBest');
 const btnToggleHint = document.getElementById('btnToggleHint');
 const btnSkipQuiz = document.getElementById('btnSkipQuiz');
 const quizFilter = document.getElementById('quizFilter');
+const quizLevels = document.getElementById('quizLevels');
+const unitBtns = document.querySelectorAll('.unit-btn');
+const elQuizWord = document.getElementById('quizWord');
 
 const FILTER_SETS = {
   '': null,
@@ -860,87 +878,262 @@ function quizPool() {
   return pool.length ? pool : TREE_NODES.map((n) => n.id);
 }
 
-function pickNextQuizLetter() {
-  const letters = quizPool();
-  let next = state.quizTarget;
-  while (next === state.quizTarget && letters.length > 1) {
-    next = letters[Math.floor(Math.random() * letters.length)];
+// Per-letter record (seen / missed), kept per browser, so practice leans on
+// the letters you miss and the ones you have not met yet.
+const quizStats = (() => {
+  try {
+    return JSON.parse(storeGet('morse-quiz-stats') || '{}') || {};
+  } catch {
+    return {};
   }
-  state.quizTarget = next;
+})();
+function recordQuiz(letter, correct) {
+  const r = quizStats[letter] || { seen: 0, miss: 0 };
+  r.seen++;
+  if (!correct) r.miss++;
+  quizStats[letter] = r;
+  storeSet('morse-quiz-stats', JSON.stringify(quizStats));
+}
+function quizWeight(letter) {
+  const r = quizStats[letter];
+  if (!r || r.seen < 2) return 2.5; // new letters come up often
+  return 1 + 4 * (r.miss / r.seen);
+}
+
+
+function playQuizTarget() {
+  const node = NODE_BY_ID[state.quizTarget];
+  // Audio only unless the full hint is showing, so the board does not give the answer away.
+  if (node) inspectNode(node, { audioOnly: state.quizEar || !state.quizHintOn });
+}
+
+// Words: a word from the chosen level, keyed one letter at a time. Each
+// letter starts again at the root, so the board's target simply moves to the
+// next letter, whichever side of the tree it is on.
+function pickNextQuizWord() {
+  const list = WORDS[state.quizLevel] || WORDS.easy;
+  let word = state.quizWord;
+  while (word === state.quizWord && list.length > 1) word = list[Math.floor(Math.random() * list.length)];
+  state.quizWord = word;
+  state.quizWordIdx = 0;
+  state.quizTarget = word[0];
+  state.quizShownAt = state.quizWordStart = performance.now();
   elQuizTarget.classList.remove('pop');
   void elQuizTarget.offsetWidth;
   elQuizTarget.classList.add('pop');
-  updateQuizUI('Key this letter');
+  updateQuizUI('');
+  if (state.quizEar) setTimeout(() => state.mode === 'quiz' && playQuizTarget(), 350);
 }
 
+function renderQuizWord(tone = '') {
+  const words = state.quizUnit === 'words';
+  elQuizWord.hidden = !words;
+  elQuizPrompt.hidden = words;
+  if (!words) return;
+  const ear = state.quizEar;
+  const word = state.quizWord;
+  elQuizWord.innerHTML = '';
+  elQuizWord.classList.toggle('complete', tone === 'complete');
+  [...word].forEach((ch, k) => {
+    const cell = document.createElement('span');
+    const done = tone === 'complete' || k < state.quizWordIdx;
+    cell.className = `qw-cell ${done ? 'done' : k === state.quizWordIdx ? 'current' : 'next'}`;
+    if (tone === 'miss' && k === state.quizWordIdx) cell.classList.add('miss');
+    cell.textContent = ear && !done ? '?' : ch;
+    elQuizWord.appendChild(cell);
+  });
+  elQuizWord.setAttribute(
+    'aria-label',
+    tone === 'complete'
+      ? `${word}, done`
+      : `${ear ? 'Hidden word' : word}, letter ${state.quizWordIdx + 1} of ${word.length}`
+  );
+}
+
+function setQuizUnit(unit, pick = true) {
+  state.quizUnit = unit === 'words' ? 'words' : 'letters';
+  storeSet('morse-quiz-unit', state.quizUnit);
+  const words = state.quizUnit === 'words';
+  unitBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.unit === state.quizUnit)));
+  quizFilter.hidden = words;
+  quizLevels.hidden = !words;
+  if (pick) pickNextQuizLetter();
+}
+
+function setQuizLevel(level, pick = true) {
+  state.quizLevel = WORDS[level] ? level : 'easy';
+  storeSet('morse-quiz-level', state.quizLevel);
+  quizLevels.querySelectorAll('.level-chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.level === state.quizLevel)));
+  if (pick) pickNextQuizLetter();
+}
+
+function pickNextQuizLetter() {
+  if (state.quizUnit === 'words') {
+    pickNextQuizWord();
+    return;
+  }
+  const letters = quizPool().filter((l) => l !== state.quizTarget || quizPool().length === 1);
+  const weights = letters.map(quizWeight);
+  let roll = Math.random() * weights.reduce((a, b) => a + b, 0);
+  let next = letters[letters.length - 1];
+  for (let k = 0; k < letters.length; k++) {
+    roll -= weights[k];
+    if (roll <= 0) {
+      next = letters[k];
+      break;
+    }
+  }
+  state.quizTarget = next;
+  state.quizShownAt = performance.now();
+  elQuizTarget.classList.remove('pop');
+  void elQuizTarget.offsetWidth;
+  elQuizTarget.classList.add('pop');
+  updateQuizUI(state.quizEar ? 'Key what you hear' : 'Key this letter');
+  if (state.quizEar) setTimeout(() => state.mode === 'quiz' && playQuizTarget(), 350);
+}
+
+// One hint for every way of practising: on shows the dots and dashes,
+// off hides them (by ear, the letter itself is always hidden).
 function renderQuizHint(code) {
   elQuizHint.innerHTML = '';
-  elQuizHint.classList.toggle('is-hidden-hint', state.quizBlind);
-  if (state.quizBlind) {
-    elQuizHint.textContent = 'Hint hidden — tap letter to hear';
+  elQuizHint.classList.toggle('is-hidden-hint', !state.quizHintOn);
+  if (!state.quizHintOn) {
+    elQuizHint.textContent = state.quizEar ? 'Tap ? to replay' : 'Tap the letter to hear it';
     return;
   }
   appendSymbolChips(elQuizHint, code, false);
 }
 
-function updateQuizUI(promptMsg, tone = '') {
+function bumpScore(el) {
+  el.classList.remove('bump');
+  void el.offsetWidth;
+  el.classList.add('bump');
+}
+
+function updateQuizUI(promptMsg, tone = '', reveal = false) {
   const node = NODE_BY_ID[state.quizTarget];
-  elQuizTarget.textContent = state.quizTarget;
+  const ear = state.quizEar;
+  elQuizTarget.textContent = ear && !reveal ? '?' : state.quizTarget;
+  elQuizTarget.classList.toggle('is-ear', ear && !reveal);
+  elQuizTarget.setAttribute('aria-label', ear && !reveal ? 'Hear the letter again' : `Hear ${state.quizTarget}`);
   elQuizPrompt.textContent = promptMsg;
   elQuizPrompt.classList.toggle('success', tone === 'success');
   elQuizPrompt.classList.toggle('fail', tone === 'fail');
+  elQuizPrompt.classList.toggle('milestone', tone === 'milestone');
+  renderQuizWord(reveal && state.quizUnit === 'words' ? 'complete' : tone === 'fail' ? 'miss' : '');
   renderQuizHint(node.code);
-  btnToggleHint.textContent = state.quizBlind ? 'Show hint' : 'Hide hint';
-  btnToggleHint.setAttribute('aria-pressed', String(state.quizBlind));
+  btnToggleHint.setAttribute('aria-pressed', String(state.quizHintOn));
   elQuizStreak.textContent = String(state.quizStreak);
   elQuizStreak.classList.toggle('is-hot', state.quizStreak > 0);
   elQuizBest.textContent = String(state.quizBest);
-  // Show the precision beacon reticle on the board unless the hint is hidden
-  setTarget(state.mode === 'quiz' && !state.quizBlind ? state.quizTarget : null);
+  // The board's target reticle only shows with the full hint
+  setTarget(state.mode === 'quiz' && state.quizHintOn && !state.quizEar ? state.quizTarget : null);
   elQuizAcc.textContent =
     state.quizTotal === 0 ? '–' : `${Math.round((state.quizCorrect / state.quizTotal) * 100)}%`;
 }
 
 function handleQuizSubmission(letter, code) {
   state.quizTotal++;
-  if (letter === state.quizTarget) {
+  const target = state.quizTarget;
+  if (letter === target) {
+    recordQuiz(target, true);
     state.quizCorrect++;
     state.quizStreak++;
-    if (state.quizStreak > state.quizBest) {
+    const newBest = state.quizStreak > state.quizBest;
+    if (newBest) {
       state.quizBest = state.quizStreak;
       storeSet('morse-quiz-best', state.quizBest);
     }
     state.decodedText += letter;
     renderReadout();
     shimmerCommitPath(code, isIdle);
-    setAgentState('DECODED', { duration: 0.9 });
+
+    // A word with letters still to go: a light confirm, then the next letter.
+    if (state.quizUnit === 'words' && state.quizWordIdx < state.quizWord.length - 1) {
+      state.quizWordIdx++;
+      state.quizTarget = state.quizWord[state.quizWordIdx];
+      state.quizShownAt = performance.now();
+      setAgentState('DECODED', { duration: 0.5 });
+      AudioEngine.playTick();
+      buzz(10);
+      updateQuizUI('');
+      bumpScore(elQuizStreak);
+      if (newBest) bumpScore(elQuizBest);
+      if (state.quizEar) setTimeout(() => state.mode === 'quiz' && playQuizTarget(), 300);
+      return;
+    }
+    if (state.quizUnit === 'words') state.decodedText += ' ';
+
+    setAgentState('DONE');
     AudioEngine.playChime(true);
     buzz([14, 28, 14]);
     burstAtReadout();
-    updateQuizUI(`Correct — ${letter}`, 'success');
-    setTimeout(() => {
-      if (state.mode === 'quiz') pickNextQuizLetter();
-    }, 680);
+
+    const startedAt = state.quizUnit === 'words' ? state.quizWordStart : state.quizShownAt;
+    const secs = ((performance.now() - startedAt) / 1000).toFixed(1);
+    const milestone = state.quizStreak % 5 === 0;
+    let msg = `Correct — ${letter} · ${secs} s`;
+    let tone = 'success';
+    if (milestone) {
+      msg = `${state.quizStreak} in a row!`;
+      tone = 'milestone';
+    } else if (newBest && state.quizBest >= 3) {
+      msg = `New best · ${state.quizBest}`;
+      tone = 'milestone';
+    }
+    if (tone === 'milestone') {
+      // A second burst a beat later, and the numbers bump.
+      setTimeout(burstAtReadout, 160);
+      buzz([14, 40, 14, 40, 24]);
+    }
+    updateQuizUI(msg, tone, true);
+    bumpScore(elQuizStreak);
+    if (newBest) bumpScore(elQuizBest);
+    setTimeout(
+      () => {
+        if (state.mode === 'quiz') pickNextQuizLetter();
+      },
+      tone === 'milestone' ? 1100 : 760
+    );
   } else {
+    recordQuiz(target, false);
     state.quizStreak = 0;
     clearTreeHighlights();
-    setAgentState('ERROR', { duration: 0.95 });
+    setAgentState('STUCK');
     AudioEngine.playChime(false);
     buzz([30, 30, 30]);
     renderReadout();
-    updateQuizUI(`Keyed ${letter} — try ${state.quizTarget} again`, 'fail');
+    if (state.quizEar) {
+      updateQuizUI(`Keyed ${letter} · listen again`, 'fail');
+      setTimeout(() => state.mode === 'quiz' && playQuizTarget(), 700);
+    } else {
+      updateQuizUI(`Keyed ${letter}, not ${target}`, 'fail');
+    }
   }
 }
 
-elQuizTarget.addEventListener('click', () => {
-  const node = NODE_BY_ID[state.quizTarget];
-  if (node) inspectNode(node, { audioOnly: state.quizBlind });
-});
+elQuizTarget.addEventListener('click', playQuizTarget);
+
+function quizPromptText() {
+  return state.quizEar ? 'Key what you hear' : 'Key this letter';
+}
 
 btnToggleHint.addEventListener('click', () => {
-  state.quizBlind = !state.quizBlind;
-  updateQuizUI(elQuizPrompt.textContent);
+  state.quizHintOn = !state.quizHintOn;
+  storeSet('morse-quiz-hint-on', state.quizHintOn ? '1' : '0');
+  updateQuizUI(quizPromptText());
 });
+
+const btnQuizEar = document.getElementById('btnQuizEar');
+function setQuizEar(on, announce = true) {
+  state.quizEar = !!on;
+  storeSet('morse-quiz-by-ear', state.quizEar ? '1' : '0');
+  btnQuizEar.setAttribute('aria-pressed', String(state.quizEar));
+  if (!announce) return;
+  updateQuizUI(quizPromptText());
+  if (state.quizEar) playQuizTarget();
+}
+btnQuizEar.addEventListener('click', () => setQuizEar(!state.quizEar));
 
 btnSkipQuiz.addEventListener('click', () => {
   state.currentCode = '';
@@ -951,11 +1144,16 @@ btnSkipQuiz.addEventListener('click', () => {
   pickNextQuizLetter();
 });
 
+unitBtns.forEach((b) => b.addEventListener('click', () => b.dataset.unit !== state.quizUnit && setQuizUnit(b.dataset.unit)));
+quizLevels.querySelectorAll('.level-chip').forEach((chip) => {
+  chip.addEventListener('click', () => setQuizLevel(chip.dataset.level));
+});
+
 quizFilter.querySelectorAll('.filter-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
     state.quizFilter = chip.dataset.filter || '';
     quizFilter.querySelectorAll('.filter-chip').forEach((c) => {
-      c.classList.toggle('active', c === chip);
+      c.setAttribute('aria-pressed', String(c === chip));
     });
     pickNextQuizLetter();
   });
@@ -1055,7 +1253,7 @@ function syncThemeButtons() {
     b.setAttribute('aria-pressed', String(b.dataset.themeOpt === theme));
   });
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'light' ? '#e7e7e3' : '#0e0e0d');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#d9d9d4' : '#0e0e0d');
 }
 
 function applyTheme(theme) {
@@ -1399,6 +1597,15 @@ function init() {
 
   const savedHex = storeGet('morse-hex');
   applyHexMask(savedHex === null ? true : savedHex !== '0');
+
+  // Settings from the old three-way hint button carry over.
+  const oldHint = storeGet('morse-quiz-hint');
+  const hintOn = storeGet('morse-quiz-hint-on');
+  state.quizHintOn = hintOn !== null ? hintOn === '1' : oldHint !== 'blind';
+  const byEar = storeGet('morse-quiz-by-ear');
+  setQuizEar(byEar !== null ? byEar === '1' : oldHint === 'ear', false);
+  setQuizLevel(storeGet('morse-quiz-level') || 'easy', false);
+  setQuizUnit(storeGet('morse-quiz-unit') || 'letters', false);
 
   const savedBest = Number(storeGet('morse-quiz-best'));
   if (Number.isFinite(savedBest) && savedBest > 0) state.quizBest = savedBest;

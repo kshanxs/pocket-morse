@@ -1,14 +1,20 @@
 /**
  * The agent face: a 13 x 9 dot-matrix LED display. Unlit pixels stay faintly
- * visible, like a real matrix; lit pixels draw pixel-art eyes and a mouth.
+ * visible, like a real matrix.
  *
- * States: IDLE (open eyes, neutral mouth, blinks), KEYING (eyes shift toward
- * the dot or dash side, small "o" mouth), DECODED (happy eyes, smile) and
- * ERROR (X eyes, frown, a one-pixel shake). Springs still drive the timing
- * (gaze, blink, shake); their values are snapped to whole pixels, which is
- * what makes it read as a matrix rather than vector art.
+ * Two ways of drawing:
+ *  - Pixel art (IDLE, KEYING, DECODED): fixed eyes and mouth, lit or not.
+ *  - Shapes sampled per dot (DONE, STUCK, TYPING): every dot gets a
+ *    brightness from 0 to 1 and its own colour, so squash, stretch, jitter
+ *    and a fading trail show on a coarse grid.
+ *
+ * DONE and STUCK are ported from the Anim Silo "Agent LED states" faces
+ * (same timings, squash and jitter maths); TYPING from its "writing" grid
+ * animation, here typing out the real Morse of the message in green dots
+ * and orange dashes. The face sits on the black OLED in both themes, so one
+ * set of colours serves light and dark.
  */
-import { COLORS } from './tree-data.js';
+import { COLORS, NODE_BY_ID } from './tree-data.js';
 import { Spring } from './spring.js';
 import { reduceMotion } from './motion.js';
 
@@ -18,9 +24,13 @@ const ROWS = 9;
 const PITCH = 3;
 const DOT_R = 1.15;
 
+const AMBER = '#fbbf24'; // the Stuck colour, as in Anim Silo
+const INK = '#e8e8e4'; // white LEDs on the black screen
+
 export const agent = {
-  mode: 'IDLE', // 'IDLE' | 'KEYING' | 'DECODED' | 'ERROR'
+  mode: 'IDLE', // 'IDLE' | 'KEYING' | 'DECODED' | 'DONE' | 'STUCK' | 'TYPING'
   modeTimer: 0,
+  modeT: 0, // seconds since the mode started (drives DONE, STUCK, TYPING)
   blinkCooldown: 2.2,
   gazeX: new Spring(0, 140, 15),
   gazeY: new Spring(0, 140, 15),
@@ -28,21 +38,22 @@ export const agent = {
   scaleY: new Spring(1, 340, 17),
   jitterX: new Spring(0, 520, 16),
   color: COLORS.dot,
+  typingText: '',
   lastShapeKey: ''
 };
 
-/* ---------- Pixel art (# = lit). Eyes are 3 x 4, mouths 5 x 2. ---------- */
+/* =======================================================================
+   Pixel art (# = lit). Eyes are 3 x 4, mouths 5 x 2.
+   ======================================================================= */
 const EYES = {
   open: ['.#.', '###', '###', '.#.'],
   blink: ['...', '...', '###', '...'],
-  happy: ['.#.', '#.#', '...', '...'],
-  cross: ['#.#', '.#.', '#.#', '...']
+  happy: ['.#.', '#.#', '...', '...']
 };
 const MOUTHS = {
   neutral: ['.....', '.###.'],
   focus: ['.....', '..#..'],
-  smile: ['#...#', '.###.'],
-  frown: ['.###.', '#...#']
+  smile: ['#...#', '.###.']
 };
 const LEFT_EYE_COL = 3;
 const RIGHT_EYE_COL = 7;
@@ -50,46 +61,310 @@ const EYE_ROW = 1;
 const MOUTH_COL = 4;
 const MOUTH_ROW = 6;
 
-function face() {
-  switch (agent.mode) {
-    case 'DECODED':
-      return { eyes: 'happy', mouth: 'smile' };
-    case 'ERROR':
-      return { eyes: 'cross', mouth: 'frown' };
-    case 'KEYING':
-      return { eyes: 'open', mouth: 'focus' };
-    default:
-      return { eyes: 'open', mouth: 'neutral' };
-  }
-}
-
 const clamp1 = (v) => Math.max(-1, Math.min(1, Math.round(v)));
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const lerp = (a, b, t) => a + (b - a) * t;
 
-/** The set of lit pixel indexes for the current state and spring values. */
-function litPixels() {
-  const { eyes, mouth } = face();
-  const blinking = agent.scaleY.val < 0.55 && eyes === 'open';
-  const eye = EYES[blinking ? 'blink' : eyes];
-  const gx = eyes === 'open' ? clamp1(agent.gazeX.val / 2.2) : 0;
-  const gy = eyes === 'open' ? clamp1(agent.gazeY.val) : 0;
-  const shake = clamp1(agent.jitterX.val / 3);
-  const lit = new Set();
+function pixelArt(pix) {
+  const face =
+    agent.mode === 'DECODED'
+      ? { eyes: 'happy', mouth: 'smile' }
+      : agent.mode === 'KEYING'
+        ? { eyes: 'open', mouth: 'focus' }
+        : { eyes: 'open', mouth: 'neutral' };
+  const blinking = agent.scaleY.val < 0.55 && face.eyes === 'open';
+  const eye = EYES[blinking ? 'blink' : face.eyes];
+  const gx = face.eyes === 'open' ? clamp1(agent.gazeX.val / 2.2) : 0;
+  const gy = face.eyes === 'open' ? clamp1(agent.gazeY.val) : 0;
   const put = (art, col, row) => {
     art.forEach((line, r) => {
       [...line].forEach((ch, c) => {
-        const x = col + c + shake;
+        const x = col + c;
         const y = row + r;
-        if (ch === '#' && x >= 0 && x < COLS && y >= 0 && y < ROWS) lit.add(y * COLS + x);
+        if (ch === '#' && x >= 0 && x < COLS && y >= 0 && y < ROWS) pix[y * COLS + x] = { i: 1, c: agent.color };
       });
     });
   };
   put(eye, LEFT_EYE_COL + gx, EYE_ROW + gy);
   put(eye, RIGHT_EYE_COL + gx, EYE_ROW + gy);
-  put(MOUTHS[mouth], MOUTH_COL, MOUTH_ROW);
-  return lit;
+  put(MOUTHS[face.mouth], MOUTH_COL, MOUTH_ROW);
 }
 
-/* ---------- DOM ---------- */
+/* =======================================================================
+   Easing (from Anim Silo's motion kit)
+   ======================================================================= */
+const ease = {
+  inOutSine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,
+  inCubic: (t) => t * t * t,
+  outQuart: (t) => 1 - Math.pow(1 - t, 4),
+  outQuint: (t) => 1 - Math.pow(1 - t, 5),
+  inOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  outBack: (t, s = 1.70158) => {
+    const inv = t - 1;
+    return 1 + (s + 1) * inv * inv * inv + s * inv * inv;
+  },
+  outSpring: (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-7.2 * t) * Math.cos(13.2 * t))
+};
+
+/* =======================================================================
+   Shapes in Anim Silo's glyph space (the 220 x 196 tile; pivot 110, 98).
+   One grid step is 10 units there, so the eyes span about 9 x 4 dots.
+   ======================================================================= */
+const CX = 110;
+const CY = 98;
+const UNIT = 10; // glyph units per dot
+const EDGE = 6; // soft edge, in glyph units: partial brightness at shape borders
+
+const GLYPHS = {
+  eyes: [
+    { box: [85, 98, 19, 21, 7] },
+    { box: [135, 98, 19, 21, 7] }
+  ],
+  happy: [
+    { line: [[65, 111], [85, 83], [105, 111]], w: 13.5 },
+    { line: [[115, 111], [135, 83], [155, 111]], w: 13.5 }
+  ],
+  stuck: [
+    { line: [[68, 81], [100, 115]], w: 13 },
+    { line: [[100, 81], [68, 115]], w: 13 },
+    { line: [[120, 81], [152, 115]], w: 13 },
+    { line: [[152, 81], [120, 115]], w: 13 }
+  ]
+};
+
+function sdBox(px, py, [cx, cy, hw, hh, r]) {
+  const qx = Math.abs(px - cx) - (hw - r);
+  const qy = Math.abs(py - cy) - (hh - r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+}
+
+function sdSegment(px, py, [ax, ay], [bx, by]) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const t = clamp01(((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy));
+  return Math.hypot(px - ax - vx * t, py - ay - vy * t);
+}
+
+function sdGlyph(name, px, py) {
+  let d = Infinity;
+  for (const part of GLYPHS[name]) {
+    if (part.box) d = Math.min(d, sdBox(px, py, part.box));
+    else {
+      for (let k = 0; k < part.line.length - 1; k++) {
+        d = Math.min(d, sdSegment(px, py, part.line[k], part.line[k + 1]) - part.w / 2);
+      }
+    }
+  }
+  return d;
+}
+
+/**
+ * Draw a glyph moved, scaled and rotated around the pivot (Anim Silo's
+ * pivotTransform), by asking for every dot where it falls in glyph space.
+ */
+function drawGlyph(pix, name, color, { tx = 0, ty = 0, sx = 1, sy = 1, rot = 0 } = {}) {
+  const a = (-rot * Math.PI) / 180;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const qx = CX + (col - 6) * UNIT - CX - tx;
+      const qy = CY + (row - 4) * UNIT - CY - ty;
+      const px = CX + (qx * cos - qy * sin) / sx;
+      const py = CY + (qx * sin + qy * cos) / sy;
+      const i = clamp01(0.5 - sdGlyph(name, px, py) / EDGE);
+      if (i > 0.04) {
+        const idx = row * COLS + col;
+        if (!pix[idx] || pix[idx].i < i) pix[idx] = { i, c: color };
+      }
+    }
+  }
+}
+
+/* ---------- DONE: dip, ^ ^ pop, bob, relax; pixel confetti ---------- */
+const DONE_DURATION = 2.35;
+const CONFETTI = Array.from({ length: 8 }, (_, k) => ({
+  angle: (k - 2) * (Math.PI / 4),
+  endR: k % 2 === 0 ? 5.2 : 6.2 // in dots; starts at 3
+}));
+const confettiColors = () => [COLORS.dot, COLORS.dash, INK];
+
+function drawDone(pix, t) {
+  const color = COLORS.dot;
+  if (reduceMotion()) {
+    drawGlyph(pix, 'happy', color);
+    return;
+  }
+  const dur = DONE_DURATION;
+  let glyph = 'eyes';
+  let sx = 1;
+  let sy = 1;
+  let ty = 0;
+  if (t < 0.18) {
+    // Anticipation: squash down before the jump.
+    const p = ease.inOutCubic(t / 0.18);
+    sx = lerp(1, 1.24, p);
+    sy = lerp(1, 0.7, p);
+    ty = lerp(0, 6.5, p);
+  } else if (t < 0.52) {
+    // Pop into ^ ^ with spring overshoot.
+    const sp = ease.outSpring((t - 0.18) / 0.34);
+    glyph = 'happy';
+    sx = lerp(0.84, 1, sp);
+    sy = lerp(1.24, 1, sp);
+    ty = lerp(-10, 0, sp);
+  } else if (t < dur - 0.32) {
+    // Hold with a small bob.
+    const bob = Math.sin(((t - 0.52) / (dur - 0.84)) * Math.PI * 2) * 1.8;
+    glyph = 'happy';
+    ty = bob;
+    sx = 1 + bob * 0.012;
+    sy = 1 - bob * 0.012;
+  } else {
+    // Relax: squash the chevrons, then spring back into rounded eyes.
+    const p = Math.min(1, (t - (dur - 0.32)) / 0.32);
+    if (p < 0.4) {
+      const sub = ease.inCubic(p / 0.4);
+      glyph = 'happy';
+      sx = lerp(1, 1.18, sub);
+      sy = lerp(1, 0.54, sub);
+      ty = lerp(0, 3, sub);
+    } else {
+      const sub = ease.outBack((p - 0.4) / 0.6, 1.55);
+      sx = lerp(1.16, 1, sub);
+      sy = lerp(0.68, 1, sub);
+      ty = lerp(2, 0, sub);
+    }
+  }
+  drawGlyph(pix, glyph, color, { sx, sy, ty });
+
+  // Confetti fires with the pop: eight dots burst outward in the signal colours.
+  const ct = t - 0.18;
+  if (ct < 0 || ct > 1.05) return;
+  const norm = ct / 1.05;
+  let scale = 1;
+  let opacity = 1;
+  if (norm < 0.22) {
+    scale = ease.outBack(norm / 0.22, 1.8);
+    opacity = clamp01(norm / 0.12);
+  } else if (norm > 0.62) {
+    const fade = ease.inCubic((norm - 0.62) / 0.38);
+    scale = lerp(1, 0.22, fade);
+    opacity = 1 - fade;
+  }
+  const colors = confettiColors();
+  CONFETTI.forEach((p, k) => {
+    const r = lerp(3, p.endR, ease.outQuint(norm));
+    const col = Math.round(6 + Math.cos(p.angle) * r);
+    const row = Math.round(4 + Math.sin(p.angle) * r * 0.62);
+    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+    const i = clamp01(opacity * Math.min(1, scale));
+    const idx = row * COLS + col;
+    if (!pix[idx] || pix[idx].i < i) pix[idx] = { i, c: colors[k % colors.length] };
+  });
+}
+
+/* ---------- STUCK: amber X X, a frustrated jitter, then slow squash pulses ---------- */
+const JITTER_DURATION = 0.64;
+
+function drawStuck(pix, t) {
+  if (reduceMotion()) {
+    drawGlyph(pix, 'stuck', AMBER);
+    return;
+  }
+  let jx = 0;
+  let jy = 0;
+  let rot = 0;
+  let sx = 1;
+  let sy = 1;
+  if (t < JITTER_DURATION) {
+    const p = t / JITTER_DURATION;
+    const env = Math.sin(p * Math.PI) * ease.outQuart(1 - p * 0.6);
+    jx = Math.sin(p * Math.PI * 10) * 4.8 * env;
+    jy = Math.cos(p * Math.PI * 8) * 2.4 * env;
+    rot = Math.sin(p * Math.PI * 6) * 4.5 * env;
+    sx = 1 + Math.sin(p * Math.PI * 5) * 0.14 * env;
+    sy = 1 - Math.sin(p * Math.PI * 5) * 0.12 * env;
+  } else {
+    const pulse = ease.inOutSine((Math.sin(t * 2.4) + 1) / 2);
+    sx = lerp(0.98, 1.025, pulse);
+    sy = lerp(1.02, 0.975, pulse);
+  }
+  drawGlyph(pix, 'stuck', AMBER, { tx: jx, ty: jy, sx, sy, rot });
+}
+
+/* ---------- TYPING: the message's Morse typed out line by line ---------- */
+const TYPE_ROWS = [1, 3, 5, 7];
+const TYPE_COL0 = 1;
+const TYPE_LEN = 11; // dots per line
+const TYPE_RATE = 10.5; // cells per second, as in Anim Silo
+const FALLBACK_LINES = [10, 8, 10, 6]; // plain typed lines when there is nothing to show yet
+
+/** Cells for the last letters of `text` that fit on four lines: a dot is one cell, a dash two. */
+function typingCells(text) {
+  const words = String(text).toUpperCase().replace(/[^A-Z ]/g, '').trim();
+  if (!words) return null;
+  const letters = [];
+  for (const ch of words) {
+    if (ch === ' ') letters.push([null, null, null]);
+    else {
+      const cells = [];
+      [...NODE_BY_ID[ch].code].forEach((s, k) => {
+        if (k) cells.push(null);
+        if (s === '.') cells.push('dot');
+        else cells.push('dash', 'dash');
+      });
+      cells.push(null); // letter gap
+      letters.push(cells);
+    }
+  }
+  // Newest letters win: drop from the front until they fit, never splitting a letter across lines.
+  const lines = [[]];
+  for (let k = letters.length - 1; k >= 0; k--) {
+    const cells = letters[k];
+    let line = lines[0];
+    // The trailing gap may hang off the end of a line.
+    if (line.length && line.length + cells.length - 1 > TYPE_LEN) {
+      if (lines.length === TYPE_ROWS.length) break;
+      lines.unshift((line = []));
+    }
+    line.unshift(...cells);
+  }
+  return lines;
+}
+
+function hot(hex, h) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const k = h * 0.88; // LEDs bleach toward white when driven hard
+  const ch = (v) => Math.round(v + (255 - v) * k);
+  return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+}
+
+function drawTyping(pix, t) {
+  const lines = typingCells(agent.typingText);
+  const flat = [];
+  TYPE_ROWS.forEach((row, r) => {
+    if (lines) {
+      const line = (lines[r] || []).slice(0, TYPE_LEN);
+      line.forEach((kind, k) => flat.push({ row, col: TYPE_COL0 + k, kind }));
+    } else {
+      for (let k = 0; k < FALLBACK_LINES[r]; k++) flat.push({ row, col: TYPE_COL0 + k, kind: 'ink' });
+    }
+  });
+  const cursor = reduceMotion() ? flat.length + 8 : (t * TYPE_RATE) % (flat.length + 8);
+  flat.forEach((cell, k) => {
+    if (!cell.kind || k > cursor) return;
+    const base = cell.kind === 'dot' ? COLORS.dot : cell.kind === 'dash' ? COLORS.dash : INK;
+    const age = cursor - k;
+    const idx = cell.row * COLS + cell.col;
+    if (age < 1.2) pix[idx] = { i: 1, c: hot(base, 0.96) };
+    else pix[idx] = { i: Math.max(0.38, 1 - age * 0.045), c: age < 2.2 ? hot(base, 0.35) : base };
+  });
+}
+
+/* =======================================================================
+   DOM
+   ======================================================================= */
 let offDots = null;
 let bloomDots = null;
 let crispDots = null;
@@ -121,13 +396,23 @@ function ensureMatrix() {
   return true;
 }
 
+/* =======================================================================
+   State
+   ======================================================================= */
 export function setAgentState(mode, options = {}) {
+  // Typing keeps flowing across keystrokes; only the text and timer refresh.
+  if (mode === 'TYPING' && agent.mode === 'TYPING') {
+    agent.typingText = options.text ?? agent.typingText;
+    agent.modeTimer = options.duration || 1.8;
+    return;
+  }
   agent.mode = mode;
+  agent.modeT = 0;
+  agent.gazeX.target = 0;
+  agent.gazeY.target = 0;
   if (mode === 'IDLE') {
     agent.modeTimer = 0;
     agent.color = COLORS.dot;
-    agent.gazeX.target = 0;
-    agent.gazeY.target = 0;
   } else if (mode === 'KEYING') {
     agent.modeTimer = options.duration || 0.7;
     agent.color = options.color || COLORS.dot;
@@ -136,41 +421,63 @@ export function setAgentState(mode, options = {}) {
   } else if (mode === 'DECODED') {
     agent.modeTimer = options.duration || 0.95;
     agent.color = COLORS.dot;
-    agent.gazeX.target = 0;
-    agent.gazeY.target = 0;
-  } else if (mode === 'ERROR') {
-    agent.modeTimer = options.duration || 0.85;
-    agent.color = COLORS.error;
-    agent.gazeX.target = 0;
-    agent.gazeY.target = 0;
-    if (!reduceMotion()) agent.jitterX.impulse(95);
+  } else if (mode === 'DONE') {
+    agent.modeTimer = options.duration || DONE_DURATION;
+    agent.color = COLORS.dot;
+  } else if (mode === 'STUCK') {
+    agent.modeTimer = options.duration || 1.6;
+    agent.color = AMBER;
+  } else if (mode === 'TYPING') {
+    agent.modeTimer = options.duration || 1.8;
+    agent.color = INK;
+    agent.typingText = options.text || '';
   }
 }
 
 export function triggerAgentBlink() {
-  if (agent.mode === 'DECODED' || agent.mode === 'ERROR' || reduceMotion()) return;
+  if (agent.mode !== 'IDLE' && agent.mode !== 'KEYING') return;
+  if (reduceMotion()) return;
   agent.scaleY.val = 0.12;
   agent.scaleY.impulse(1.8);
 }
 
-/** Step the springs and repaint only when the lit pixels or colour change. */
+/** Step the springs and repaint only when the picture changes. */
 export function renderAgent(dt) {
   if (!ensureMatrix()) return;
+  agent.modeT += dt;
   agent.gazeX.step(dt);
   agent.gazeY.step(dt);
   agent.scaleY.step(dt);
   agent.jitterX.step(dt);
 
-  const lit = litPixels();
-  const key = `${agent.color}|${[...lit].join(',')}`;
+  const pix = Array.from({ length: COLS * ROWS }, () => null);
+  if (agent.mode === 'DONE') drawDone(pix, agent.modeT);
+  else if (agent.mode === 'STUCK') drawStuck(pix, agent.modeT);
+  else if (agent.mode === 'TYPING') drawTyping(pix, agent.modeT);
+  else pixelArt(pix);
+
+  let key = '';
+  for (let i = 0; i < pix.length; i++) {
+    const p = pix[i];
+    key += p ? `${p.c}:${Math.round(p.i * 20)},` : '-,';
+  }
   if (key === agent.lastShapeKey) return;
   agent.lastShapeKey = key;
 
   for (let i = 0; i < crispDots.length; i++) {
-    const on = lit.has(i);
-    crispDots[i].setAttribute('fill', on ? agent.color : 'none');
-    bloomDots[i].setAttribute('fill', on ? agent.color : 'none');
-    offDots[i].style.visibility = on ? 'hidden' : '';
+    const p = pix[i];
+    if (p) {
+      const op = p.i.toFixed(2);
+      crispDots[i].setAttribute('fill', p.c);
+      crispDots[i].setAttribute('fill-opacity', op);
+      bloomDots[i].setAttribute('fill', p.c);
+      bloomDots[i].setAttribute('fill-opacity', op);
+      offDots[i].style.visibility = p.i > 0.45 ? 'hidden' : '';
+    } else {
+      crispDots[i].setAttribute('fill', 'none');
+      bloomDots[i].setAttribute('fill', 'none');
+      offDots[i].style.visibility = '';
+    }
   }
   const ambient = document.getElementById('agentAmbient');
   if (ambient) ambient.setAttribute('fill', agent.color);

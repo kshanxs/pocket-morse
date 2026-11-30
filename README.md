@@ -40,7 +40,14 @@ encode, quiz) with indicator LEDs, and the speed thumbwheel (drag it
 sideways, scroll it, or use the arrow keys). Each mode's panel shares one
 slot, so the board and keys never move when the mode changes. The antenna
 at the root of the board broadcasts slowly at rest and fast, in the signal
-colour, while a tone plays. All of it is CSS tokens at the top
+colour, while a tone plays.
+
+The status face (13 x 9 dots, in the readout) reacts to what you do: it
+watches while you key, pops into ^ ^ eyes with confetti in the signal colours
+when a letter decodes, a quiz answer is right or a message finishes playing,
+shows amber X X eyes that jitter when a pattern is not a letter or an answer
+is wrong, and types out the Morse of your message in green dots and orange
+dashes while you type it in encode. All of it is CSS tokens at the top
 of `src/styles/main.css` (`html[data-theme]` x `html[data-palette]`), kept in
 step with `PALETTES` in `src/tree-data.js`.
 
