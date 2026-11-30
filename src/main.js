@@ -711,12 +711,22 @@ toggleSound.addEventListener('click', () => {
 
 // Theme (dark / light) and look (Instrument / Synth). Both are pure CSS:
 // html[data-theme] x html[data-design] pick the token set in main.css.
-const THEME_COLOR = {
-  'instrument:dark': '#0e0e10',
-  'instrument:light': '#eeece6',
-  'synth:dark': '#18181a',
-  'synth:light': '#e2e1dc'
-};
+const TINTS = ['paper', 'butter', 'apricot', 'rose', 'sky', 'mint', 'lilac'];
+
+/** The page colour as hex, for the browser's theme-color (the CSS may use oklch). */
+function pageColourHex() {
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+    return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  } catch {
+    return '#0e0e10';
+  }
+}
 function syncLookButtons() {
   const root = document.documentElement;
   document.querySelectorAll('[data-theme-opt]').forEach((b) => {
@@ -725,9 +735,25 @@ function syncLookButtons() {
   document.querySelectorAll('[data-design-opt]').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.designOpt === root.dataset.design));
   });
+  document.querySelectorAll('[data-tint-opt]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.tintOpt === root.dataset.tint));
+  });
+  // Tints only apply to the light theme
+  document.getElementById('tintRow').hidden = root.dataset.theme !== 'light';
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', THEME_COLOR[`${root.dataset.design}:${root.dataset.theme}`] || '#0e0e10');
+  if (meta) meta.setAttribute('content', pageColourHex());
 }
+function applyTint(tint) {
+  if (!TINTS.includes(tint)) return;
+  document.documentElement.setAttribute('data-tint', tint);
+  try {
+    localStorage.setItem('morse-tint', tint);
+  } catch {}
+  syncLookButtons();
+}
+document.querySelectorAll('[data-tint-opt]').forEach((b) => {
+  b.addEventListener('click', () => applyTint(b.dataset.tintOpt));
+});
 function applyTheme(theme) {
   const changed = document.documentElement.getAttribute('data-theme') !== theme;
   document.documentElement.setAttribute('data-theme', theme);

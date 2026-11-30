@@ -17,7 +17,7 @@ export const PALETTES = {
   contrast: { dot: '#22d3ee', dash: '#ffa31a', rootGold: '#f1f5f9' }
 };
 const LIGHT_PALETTES = {
-  classic: { dot: '#12a150', dash: '#e03a17', rootGold: '#c98a00' },
+  classic: { dot: '#0d8a42', dash: '#e03a17', rootGold: '#c98a00' },
   contrast: { dot: '#0891b2', dash: '#d97706', rootGold: '#64748b' }
 };
 

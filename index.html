@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-design="instrument">
+<html lang="en" data-theme="dark" data-design="instrument" data-tint="butter">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -16,6 +16,8 @@
       if (t === 'dark' || t === 'light') d.dataset.theme = t;
       if (g === 'instrument' || g === 'synth') d.dataset.design = g;
       if (localStorage.getItem('morse-palette') === 'contrast') d.dataset.palette = 'contrast';
+      const c = localStorage.getItem('morse-tint');
+      if (c) d.dataset.tint = c;
     } catch (_) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -234,6 +236,18 @@
         <div class="seg" role="group" aria-labelledby="lblTheme">
           <button type="button" data-theme-opt="dark">Dark</button>
           <button type="button" data-theme-opt="light">Light</button>
+        </div>
+      </div>
+      <div class="sheet-row tint-row" id="tintRow">
+        <span class="sheet-label" id="lblTint">Colour</span>
+        <div class="swatches" role="group" aria-labelledby="lblTint">
+          <button type="button" class="swatch" data-tint-opt="paper" style="--sw-h: 90; --sw-k: 0.15" aria-label="Paper" title="Paper"></button>
+          <button type="button" class="swatch" data-tint-opt="butter" style="--sw-h: 95; --sw-k: 1.1" aria-label="Butter" title="Butter"></button>
+          <button type="button" class="swatch" data-tint-opt="apricot" style="--sw-h: 62; --sw-k: 1" aria-label="Apricot" title="Apricot"></button>
+          <button type="button" class="swatch" data-tint-opt="rose" style="--sw-h: 12; --sw-k: 1" aria-label="Rose" title="Rose"></button>
+          <button type="button" class="swatch" data-tint-opt="sky" style="--sw-h: 235; --sw-k: 1" aria-label="Sky" title="Sky"></button>
+          <button type="button" class="swatch" data-tint-opt="mint" style="--sw-h: 165; --sw-k: 1" aria-label="Mint" title="Mint"></button>
+          <button type="button" class="swatch" data-tint-opt="lilac" style="--sw-h: 300; --sw-k: 1" aria-label="Lilac" title="Lilac"></button>
         </div>
       </div>
       <div class="sheet-row">

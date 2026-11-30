@@ -35,6 +35,10 @@ Two looks, each with a dark and a light theme, chosen in the settings sheet
 
 The light theme is light all the way through, displays and LED board
 included; the LEDs use deeper colours there so they read on a pale surface.
+It comes in seven tints (Paper, Butter, Apricot, Rose, Sky, Mint, Lilac;
+Butter by default), picked with the colour swatches in the settings sheet.
+Each tint is one OKLCH hue applied to every surface at the same lightness
+steps, so contrast is the same in all of them.
 
 Both are pure CSS: `html[data-design]` x `html[data-theme]` select a token set
 at the top of `src/styles/main.css`. The decoded text uses Doto, a dot-matrix

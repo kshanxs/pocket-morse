@@ -120,78 +120,92 @@ html {
 }
 
 html[data-theme='light'] {
-  /* Comfortable light: warm low-chroma greys, no pure-white planes, near-black
-     text; raised parts are lighter, recessed parts slightly darker */
-  --page: #e8e7e1;
-  --surface: #f3f2ee;
-  --line: rgba(31, 30, 27, 0.12);
-  --line-2: rgba(31, 30, 27, 0.24);
-  --text: #1f1e1b;
-  --text-2: #4a4843;
-  --text-3: #5c5a54;
-  --sel: #fbfaf7;
-  --sel-ink: #1f1e1b;
-  --sel-shadow: 0 1px 2px rgba(40, 36, 25, 0.16), inset 0 0 0 1px rgba(31, 30, 27, 0.08);
-  --track: #e3e2dc;
-  --switch-on: #1f1e1b;
-  --switch-knob: #fbfaf7;
-  --bar-shadow: 0 6px 20px rgba(40, 36, 25, 0.1);
+  /* Comfortable light, tinted. Every surface is a low-chroma OKLCH tone of one
+     hue (--h, scaled by --k), so each tint keeps the same lightness steps and
+     text contrast. Raised parts are lighter, recessed parts slightly darker,
+     and text is a near-black of the same hue. Default tint: butter. */
+  --h: 95;
+  --k: 1.1;
 
-  /* LEDs on a pale display: deeper hues, softer bloom */
-  --dot: #12a150;
+  --page: oklch(0.925 calc(0.05 * var(--k)) var(--h));
+  --surface: oklch(0.955 calc(0.035 * var(--k)) var(--h));
+  --track: oklch(0.9 calc(0.05 * var(--k)) var(--h));
+  --text: oklch(0.25 calc(0.03 * var(--k)) var(--h));
+  --text-2: oklch(0.4 calc(0.04 * var(--k)) var(--h));
+  --text-3: oklch(0.45 calc(0.04 * var(--k)) var(--h));
+  --line: color-mix(in srgb, var(--text) 13%, transparent);
+  --line-2: color-mix(in srgb, var(--text) 24%, transparent);
+  --sel: oklch(0.985 calc(0.012 * var(--k)) var(--h));
+  --sel-ink: var(--text);
+  --sel-shadow: 0 1px 2px color-mix(in srgb, var(--text) 18%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+  --switch-on: var(--text);
+  --switch-knob: var(--sel);
+  --bar-shadow: 0 6px 20px oklch(0.35 calc(0.05 * var(--k)) var(--h) / 0.12);
+
+  /* LEDs on a pale display: deeper hues */
+  --dot: #0d8a42;
   --dash: #e03a17;
   --leaf: #c98a00;
 
-  --body: #f3f2ee;
-  --body-line: rgba(31, 30, 27, 0.1);
-  --body-text: #1f1e1b;
-  --body-text-2: #4a4843;
-  --body-text-3: #5c5a54;
-  --device-shadow: 0 1px 2px rgba(40, 36, 25, 0.06), 0 12px 32px rgba(40, 36, 25, 0.1);
+  --body: oklch(0.955 calc(0.035 * var(--k)) var(--h));
+  --body-line: color-mix(in srgb, var(--text) 10%, transparent);
+  --body-text: var(--text);
+  --body-text-2: var(--text-2);
+  --body-text-3: var(--text-3);
+  --device-shadow: 0 1px 2px oklch(0.35 calc(0.05 * var(--k)) var(--h) / 0.08), 0 12px 32px oklch(0.35 calc(0.05 * var(--k)) var(--h) / 0.12);
   --ok-ink: #17692f;
   --bad-ink: #a8321c;
   --hint-ink: #7a4f00;
 
-  --well: #e9e8e2;
-  --well-line: rgba(31, 30, 27, 0.1);
-  --well-text: #1f1e1b;
-  --well-text-2: #4a4843;
-  --well-text-3: #5a5852;
-  --well-shadow: inset 0 1px 2px rgba(40, 36, 25, 0.1);
-  --face-bg: #f3f2ee;
-  --meter-off: rgba(31, 30, 27, 0.1);
+  --well: oklch(0.915 calc(0.045 * var(--k)) var(--h));
+  --well-line: color-mix(in srgb, var(--text) 10%, transparent);
+  --well-text: var(--text);
+  --well-text-2: var(--text-2);
+  --well-text-3: var(--text-3);
+  --well-shadow: inset 0 1px 2px oklch(0.35 calc(0.05 * var(--k)) var(--h) / 0.12);
+  --face-bg: oklch(0.965 calc(0.03 * var(--k)) var(--h));
+  --meter-off: color-mix(in srgb, var(--text) 11%, transparent);
 
-  --cap: #fbfaf7;
-  --cap-text: #2b2a26;
-  --cap-line: rgba(31, 30, 27, 0.11);
-  --cap-hi: #ffffff;
-  --cap-edge: #d3d1c9;
+  --cap: oklch(0.98 calc(0.015 * var(--k)) var(--h));
+  --cap-text: oklch(0.3 calc(0.03 * var(--k)) var(--h));
+  --cap-line: color-mix(in srgb, var(--text) 11%, transparent);
+  --cap-hi: rgba(255, 255, 255, 0.9);
+  --cap-edge: oklch(0.8 calc(0.05 * var(--k)) var(--h));
   --paddle-cap: var(--cap);
   --paddle-text: var(--cap-text);
-  --key-cap: #fbfaf7;
-  --key-text: #1f1e1b;
-  --key-lamp-off: rgba(31, 30, 27, 0.14);
-  --primary-cap: #2b2a26;
-  --primary-text: #f3f2ee;
+  --key-cap: var(--cap);
+  --key-text: var(--text);
+  --key-lamp-off: color-mix(in srgb, var(--text) 14%, transparent);
+  --primary-cap: oklch(0.3 calc(0.04 * var(--k)) var(--h));
+  --primary-text: var(--surface);
 
-  --ctl-bg: #fbfaf7;
-  --ctl-text: #1f1e1b;
-  --ctl-line: rgba(31, 30, 27, 0.16);
-  --chip-on: #2b2a26;
-  --chip-on-text: #f3f2ee;
+  --ctl-bg: var(--cap);
+  --ctl-text: var(--text);
+  --ctl-line: color-mix(in srgb, var(--text) 16%, transparent);
+  --chip-on: var(--primary-cap);
+  --chip-on-text: var(--surface);
 
-  --pcb-trace: rgba(31, 30, 27, 0.2);
-  --pcb-pad: #e9e8e2;
-  --pcb-pad-line: rgba(26, 25, 22, 0.4);
-  --pcb-pad-hover: rgba(26, 25, 22, 0.85);
-  --pcb-label: #3a3934;
+  --pcb-trace: color-mix(in srgb, var(--text) 20%, transparent);
+  --pcb-pad: var(--well);
+  --pcb-pad-line: color-mix(in srgb, var(--text) 40%, transparent);
+  --pcb-pad-hover: color-mix(in srgb, var(--text) 85%, transparent);
+  --pcb-label: oklch(0.33 calc(0.03 * var(--k)) var(--h));
   --pcb-label-lit: #000000;
-  --pcb-root: rgba(26, 25, 22, 0.5);
-  --pcb-title: #4d4b45;
-  --pcb-legend: #625f58;
-  --pcb-screw: rgba(26, 25, 22, 0.25);
-  --pcb-slot: #f3f2ee;
+  --pcb-root: color-mix(in srgb, var(--text) 50%, transparent);
+  --pcb-title: var(--text-2);
+  --pcb-legend: var(--text-3);
+  --pcb-screw: color-mix(in srgb, var(--text) 25%, transparent);
+  --pcb-slot: var(--face-bg);
 }
+
+/* Light tints (hue, chroma scale). Paper is the plain near-neutral one. */
+html[data-theme='light'][data-tint='paper'] { --h: 90; --k: 0.25; }
+html[data-theme='light'][data-tint='butter'] { --h: 95; --k: 1.1; }
+html[data-theme='light'][data-tint='apricot'] { --h: 62; --k: 1; }
+html[data-theme='light'][data-tint='rose'] { --h: 12; --k: 1; }
+html[data-theme='light'][data-tint='sky'] { --h: 235; --k: 1; }
+html[data-theme='light'][data-tint='mint'] { --h: 165; --k: 1; }
+html[data-theme='light'][data-tint='lilac'] { --h: 300; --k: 1; }
 
 html[data-theme='light'][data-palette='contrast'] {
   --dot: #0891b2;
@@ -257,55 +271,50 @@ html[data-design='synth'] {
 }
 
 html[data-design='synth'][data-theme='light'] {
-  --page: #e6e5e0;
-  --surface: #f1f0ec;
-  --line: rgba(28, 28, 26, 0.12);
-  --line-2: rgba(28, 28, 26, 0.24);
-  --text: #1c1c1a;
-  --text-2: #484844;
-  --text-3: #5a5a55;
-  --sel: #f8f7f3;
-  --sel-ink: #1c1c1a;
-  --track: #dddcd6;
-  --switch-on: #1c1c1a;
-  --switch-knob: #f8f7f3;
-  --bar-shadow: 0 6px 20px rgba(30, 30, 20, 0.1);
+  /* A tinted anodised body (like coloured aluminium), pale keys and displays */
+  --text: oklch(0.25 calc(0.03 * var(--k)) var(--h));
+  --text-2: oklch(0.4 calc(0.04 * var(--k)) var(--h));
+  --text-3: oklch(0.45 calc(0.04 * var(--k)) var(--h));
+  --line: color-mix(in srgb, var(--text) 13%, transparent);
+  --line-2: color-mix(in srgb, var(--text) 24%, transparent);
+  --sel-ink: var(--text);
+  --page: oklch(0.91 calc(0.05 * var(--k)) var(--h));
+  --surface: oklch(0.95 calc(0.035 * var(--k)) var(--h));
+  --track: oklch(0.885 calc(0.05 * var(--k)) var(--h));
+  --sel: oklch(0.985 calc(0.012 * var(--k)) var(--h));
 
-  --body: #d9d8d3;
-  --body-line: rgba(0, 0, 0, 0.1);
-  --body-text: #1c1c1a;
-  --body-text-2: #3f3f3b;
-  --body-text-3: #52524d;
-  --device-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 14px 32px rgba(30, 30, 20, 0.22);
-  --ok-ink: #17692f;
-  --bad-ink: #a8321c;
-  --hint-ink: #7a4f00;
+  --body: oklch(0.865 calc(0.055 * var(--k)) var(--h));
+  --body-line: color-mix(in srgb, var(--text) 11%, transparent);
+  --body-text: var(--text);
+  --body-text-2: oklch(0.36 calc(0.04 * var(--k)) var(--h));
+  --body-text-3: oklch(0.42 calc(0.04 * var(--k)) var(--h));
+  --device-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 14px 32px oklch(0.3 calc(0.05 * var(--k)) var(--h) / 0.2);
 
-  --cap: #f6f5f1;
-  --cap-text: #1c1c1a;
-  --cap-line: rgba(0, 0, 0, 0.09);
+  --cap: oklch(0.975 calc(0.02 * var(--k)) var(--h));
+  --cap-text: var(--text);
+  --cap-line: color-mix(in srgb, var(--text) 10%, transparent);
   --cap-hi: rgba(255, 255, 255, 0.8);
-  --cap-edge: #aeada7;
-  --paddle-cap: #f6f5f1;
-  --paddle-text: #1c1c1a;
+  --cap-edge: oklch(0.72 calc(0.06 * var(--k)) var(--h));
+  --paddle-cap: var(--cap);
+  --paddle-text: var(--text);
 
-  --well: #eceae5;
-  --well-line: rgba(0, 0, 0, 0.1);
-  --well-shadow: inset 0 1px 2px rgba(30, 30, 20, 0.14);
-  --face-bg: #f6f5f1;
-  --pcb-trace: rgba(28, 28, 26, 0.24);
-  --pcb-pad: #eceae5;
-  --pcb-pad-line: rgba(28, 28, 26, 0.42);
-  --pcb-label: #2f2f2b;
-  --pcb-title: #484844;
-  --pcb-legend: #5c5c57;
-  --pcb-slot: #f6f5f1;
+  --well: oklch(0.93 calc(0.04 * var(--k)) var(--h));
+  --well-line: color-mix(in srgb, var(--text) 11%, transparent);
+  --well-shadow: inset 0 1px 2px oklch(0.3 calc(0.05 * var(--k)) var(--h) / 0.16);
+  --face-bg: var(--cap);
+  --pcb-trace: color-mix(in srgb, var(--text) 24%, transparent);
+  --pcb-pad: var(--well);
+  --pcb-pad-line: color-mix(in srgb, var(--text) 42%, transparent);
+  --pcb-label: oklch(0.3 calc(0.03 * var(--k)) var(--h));
+  --pcb-title: var(--text-2);
+  --pcb-legend: var(--text-3);
+  --pcb-slot: var(--cap);
 
-  --ctl-bg: #f6f5f1;
-  --ctl-text: #1c1c1a;
-  --ctl-line: rgba(0, 0, 0, 0.14);
-  --chip-on: #2b2b28;
-  --chip-on-text: #f1f0ec;
+  --ctl-bg: var(--cap);
+  --ctl-text: var(--text);
+  --ctl-line: color-mix(in srgb, var(--text) 15%, transparent);
+  --chip-on: oklch(0.28 calc(0.04 * var(--k)) var(--h));
+  --chip-on-text: var(--surface);
 }
 
 /* Dot / dash / dead-end as text need inks that read on the surface they sit on */
@@ -1340,6 +1349,30 @@ html[data-design='synth'] .mode-num {
   background: var(--sel);
   color: var(--sel-ink);
   box-shadow: var(--sel-shadow);
+}
+
+.tint-row[hidden] {
+  display: none;
+}
+
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.swatch {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: oklch(0.86 calc(0.1 * var(--sw-k, 1)) var(--sw-h));
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.swatch[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--line), 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
 }
 
 .wpm-control {
