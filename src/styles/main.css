@@ -575,6 +575,12 @@ html[data-theme='dark'] .strip-btn .i-moon {
   align-self: center;
 }
 
+/* Backspace is held to clear: no long-press callout or menu on touch */
+#btnBackspace {
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
 /* Small keys inside the screen bezel */
 .window .cap-sm {
   background: var(--scap);

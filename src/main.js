@@ -1158,22 +1158,37 @@ function setQuizEar(on, announce = true) {
 }
 btnQuizEar.addEventListener('click', () => setQuizEar(!state.quizEar));
 
-btnSkipQuiz.addEventListener('click', () => {
+// Drop the dots and dashes keyed so far, before a new target replaces them.
+function dropPendingKeying() {
   state.currentCode = '';
+  state.codeGaps = [];
   resetGap();
   clearTreeHighlights();
   renderReadout();
   renderActiveMorsePills();
+}
+
+btnSkipQuiz.addEventListener('click', () => {
+  dropPendingKeying();
   pickNextQuizLetter();
 });
 
-unitBtns.forEach((b) => b.addEventListener('click', () => b.dataset.unit !== state.quizUnit && setQuizUnit(b.dataset.unit)));
+unitBtns.forEach((b) =>
+  b.addEventListener('click', () => {
+    dropPendingKeying();
+    if (b.dataset.unit !== state.quizUnit) setQuizUnit(b.dataset.unit);
+  })
+);
 quizLevels.querySelectorAll('.level-chip').forEach((chip) => {
-  chip.addEventListener('click', () => setQuizLevel(chip.dataset.level));
+  chip.addEventListener('click', () => {
+    dropPendingKeying();
+    setQuizLevel(chip.dataset.level);
+  });
 });
 
 quizFilter.querySelectorAll('.filter-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
+    dropPendingKeying();
     state.quizFilter = chip.dataset.filter || '';
     quizFilter.querySelectorAll('.filter-chip').forEach((c) => {
       c.setAttribute('aria-pressed', String(c === chip));
@@ -1467,8 +1482,43 @@ document.addEventListener('pointerdown', (e) => {
   if (!settingsSheet.contains(e.target) && !btnSettings.contains(e.target)) setSettingsOpen(false);
 });
 
-// Readout Backspace, Space & Clear Buttons
-document.getElementById('btnBackspace').addEventListener('click', handleBackspace);
+// Readout Backspace & Space buttons. Backspace deletes one; holding it clears all.
+function clearReadout() {
+  state.decodedText = '';
+  state.currentCode = '';
+  state.codeGaps = [];
+  state.inspectLabel = '';
+  resetGap();
+  clearTreeHighlights();
+  renderReadout();
+  renderActiveMorsePills();
+}
+
+const btnBackspace = document.getElementById('btnBackspace');
+const CLEAR_HOLD_MS = 550;
+let clearHoldTimer = 0;
+let clearedByHold = false;
+btnBackspace.addEventListener('pointerdown', () => {
+  clearedByHold = false;
+  clearTimeout(clearHoldTimer);
+  clearHoldTimer = setTimeout(() => {
+    clearedByHold = true;
+    if (!state.decodedText && !state.currentCode) return;
+    clearReadout();
+    buzz(FEEL.error);
+  }, CLEAR_HOLD_MS);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+  btnBackspace.addEventListener(ev, () => clearTimeout(clearHoldTimer));
+}
+btnBackspace.addEventListener('contextmenu', (e) => e.preventDefault());
+btnBackspace.addEventListener('click', () => {
+  if (clearedByHold) {
+    clearedByHold = false;
+    return;
+  }
+  handleBackspace();
+});
 
 document.getElementById('btnAddSpace').addEventListener('click', () => {
   if (state.currentCode) commitCurrentLetter();
@@ -1476,16 +1526,6 @@ document.getElementById('btnAddSpace').addEventListener('click', () => {
     state.decodedText += ' ';
     renderReadout();
   }
-});
-
-document.getElementById('btnClearReadout').addEventListener('click', () => {
-  state.decodedText = '';
-  state.currentCode = '';
-  state.inspectLabel = '';
-  resetGap();
-  clearTreeHighlights();
-  renderReadout();
-  renderActiveMorsePills();
 });
 
 document.getElementById('agentFaceBox').addEventListener('click', () => {
