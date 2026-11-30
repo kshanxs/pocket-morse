@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pocket LED · Morse Trainer</title>
+  <meta name="theme-color" content="#07080c" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%2307080c'/%3E%3Ccircle cx='5' cy='8' r='2' fill='%2322ff66'/%3E%3Crect x='8.5' y='6.8' width='5' height='2.4' rx='1.2' fill='%23ff4422'/%3E%3C/svg%3E" />
+  <meta name="description" content="A pocket-sized micro-LED Morse code trainer: key letters on a glowing 26-letter binary tree, listen, encode and quiz yourself." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles/main.css" />
+</head>
+<body>
+
+  <!-- =======================================================================
+       OFF-SCREEN SHARED SVG DEFS (NEVER display:none SO MASKS/FILTERS WORK)
+       Equilateral Hexagonal Honeycomb Micro-LED Pattern, Mask & Bloom Filters
+       ======================================================================= -->
+  <svg style="position:absolute; width:0; height:0; overflow:hidden;" aria-hidden="true">
+    <defs>
+      <!-- True equilateral hexagonal honeycomb micro-LED dot grid -->
+      <pattern id="hex-led-pattern" width="4.4" height="3.81" patternUnits="userSpaceOnUse">
+        <rect width="4.4" height="3.81" fill="#000000" />
+        <circle cx="1.1" cy="0.95" r="0.88" fill="#ffffff" />
+        <circle cx="3.3" cy="2.86" r="0.88" fill="#ffffff" />
+      </pattern>
+
+      <!-- Fine hex pattern for the small Micro-LED Agent eyes -->
+      <pattern id="hex-agent-pattern" width="3.2" height="2.77" patternUnits="userSpaceOnUse">
+        <rect width="3.2" height="2.77" fill="#000000" />
+        <circle cx="0.8" cy="0.69" r="0.66" fill="#ffffff" />
+        <circle cx="2.4" cy="2.08" r="0.66" fill="#ffffff" />
+      </pattern>
+
+      <!-- Main PCB LED mask -->
+      <mask id="hex-led-mask">
+        <rect x="-100" y="-100" width="1000" height="900" fill="url(#hex-led-pattern)" />
+      </mask>
+
+      <!-- Agent Eyes LED mask -->
+      <mask id="hex-agent-mask">
+        <rect x="-20" y="-20" width="120" height="100" fill="url(#hex-agent-pattern)" />
+      </mask>
+
+      <!-- Tight Gaussian bloom for illuminated LED nodes & traces -->
+      <filter id="led-bloom" x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="4.5" result="blur1" />
+        <feGaussianBlur stdDeviation="11" result="blur2" />
+        <feMerge>
+          <feMergeNode in="blur2" />
+          <feMergeNode in="blur1" />
+        </feMerge>
+      </filter>
+
+      <!-- Soft PCB surface radial reflection glow -->
+      <filter id="pcb-ambient-glow" x="-120%" y="-120%" width="340%" height="340%">
+        <feGaussianBlur stdDeviation="16" />
+      </filter>
+
+      <!-- Agent eye bloom -->
+      <filter id="agent-bloom" x="-80%" y="-80%" width="260%" height="260%">
+        <feGaussianBlur stdDeviation="2.6" />
+      </filter>
+    </defs>
+  </svg>
+
+  <main class="app-shell">
+    <!-- =====================================================================
+         TOP TELEMETRY BAR WITH ANIMATED MICRO-LED AGENT FACE & LIVE READOUT
+         ===================================================================== -->
+    <section class="telemetry-bar" aria-label="Live Morse Code Readout">
+      <!-- Micro-LED Agent Status Face -->
+      <div class="agent-face-box" id="agentFaceBox" title="Micro-LED Agent Status (Tap to blink)">
+        <svg viewBox="0 0 54 40" id="agentSvg" aria-label="Micro-LED Agent Face">
+          <g id="agentJitterGroup">
+            <!-- Soft radial ambient reflection inside the agent squircle -->
+            <ellipse id="agentAmbient" cx="27" cy="20" rx="20" ry="12" fill="#22ff66" opacity="0.16" filter="url(#agent-bloom)" />
+
+            <!-- Synchronized Bloom Duplicate Layer -->
+            <g id="agentBloomLayer" filter="url(#agent-bloom)" opacity="0.85">
+              <g id="agentLeftBloom" transform="translate(17, 20)"></g>
+              <g id="agentRightBloom" transform="translate(37, 20)"></g>
+            </g>
+
+            <!-- Crisp Hex-Masked Micro-LED Eye Layer -->
+            <g id="agentCrispLayer" mask="url(#hex-agent-mask)">
+              <g id="agentLeftCrisp" transform="translate(17, 20)"></g>
+              <g id="agentRightCrisp" transform="translate(37, 20)"></g>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Decoded Buffer & Active Symbol Stream -->
+      <div class="readout-main">
+        <div class="readout-top-row">
+          <div class="readout-buffer-wrap">
+            <div class="readout-text" id="decodedReadout" aria-live="polite"></div>
+          </div>
+          <div class="current-morse-pills" id="activeMorsePills" aria-hidden="true"></div>
+        </div>
+        <div class="gap-progress-track" title="Letter auto-commit timer">
+          <div class="gap-progress-fill" id="gapProgressFill"></div>
+        </div>
+      </div>
+
+      <!-- Readout Utility Actions -->
+      <div class="readout-actions">
+        <button type="button" class="mini-btn" id="btnAddSpace" title="Insert word space">Space</button>
+        <button type="button" class="mini-btn" id="btnClearReadout" title="Clear decoded text">Clear</button>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         MODE 2 PANEL: PLAY / ENCODE MESSAGE
+         ===================================================================== -->
+    <section class="mode-panel is-hidden" id="encodePanel" aria-label="Encode and Play Morse Code">
+      <div class="encode-row">
+        <input
+          type="text"
+          id="encodeInput"
+          class="encode-input"
+          value="HELP"
+          maxlength="32"
+          placeholder="TYPE MESSAGE (A-Z)…"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Message to encode"
+        />
+        <button type="button" class="primary-btn" id="btnPlayEncode">
+          <span id="playEncodeLabel">Play CW</span>
+        </button>
+      </div>
+      <div class="preset-row">
+        <div class="preset-chips">
+          <span class="preset-label">Presets</span>
+          <button type="button" class="preset-chip" data-preset="HELP">HELP</button>
+          <button type="button" class="preset-chip" data-preset="SOS">SOS</button>
+          <button type="button" class="preset-chip" data-preset="HELLO">HELLO</button>
+          <button type="button" class="preset-chip" data-preset="AGENT">AGENT</button>
+        </div>
+        <button type="button" class="mini-btn" id="btnCopyMorse" title="Copy the Morse pattern of the current text">Copy Morse</button>
+      </div>
+      <div class="encode-live-chars" id="encodeLiveChars"></div>
+    </section>
+
+    <!-- =====================================================================
+         MODE 3 PANEL: PRACTICE / QUIZ DRILL
+         ===================================================================== -->
+    <section class="mode-panel is-hidden" id="quizPanel" aria-label="Morse Code Practice Quiz">
+      <div class="quiz-row">
+        <div class="quiz-target-group">
+          <div class="quiz-letter-badge" id="quizTargetLetter">A</div>
+          <div class="quiz-meta">
+            <div class="quiz-prompt" id="quizPromptText">Key this letter on the thumb button or paddles</div>
+            <div class="quiz-hint-text" id="quizHintText">· —</div>
+          </div>
+        </div>
+        <div class="quiz-stats">
+          <span class="stat-pill streak">Streak <strong id="quizStreak">0</strong></span>
+          <span class="stat-pill">Acc <strong id="quizAccuracy">—</strong></span>
+          <span class="stat-pill best">Best <strong id="quizBest">0</strong></span>
+        </div>
+      </div>
+      <div class="quiz-row">
+        <div class="quiz-filter" id="quizFilter">
+          <span class="preset-label">Focus</span>
+          <button type="button" class="preset-chip filter-chip active" data-filter="">All</button>
+          <button type="button" class="preset-chip filter-chip" data-filter="AEIO">Easy</button>
+          <button type="button" class="preset-chip filter-chip" data-filter="TUN">Fast</button>
+          <button type="button" class="preset-chip filter-chip" data-filter="PQXZ">Hard</button>
+        </div>
+        <div class="quiz-actions">
+          <button type="button" class="mini-btn" id="btnToggleHint">Blind Mode</button>
+          <button type="button" class="mini-btn" id="btnSkipQuiz">Skip</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         HERO PIECE: POCKET MATTE-BLACK HARDWARE MORSE CODE BINARY TREE CARD
+         ===================================================================== -->
+    <section class="hardware-bezel" aria-label="Pocket Morse Code Binary Tree Hardware Card">
+      <div class="hardware-card">
+        <div class="pcb-stage">
+          <svg
+            id="pcbSvg"
+            class="pcb-svg"
+            viewBox="0 0 740 392"
+            role="img"
+            aria-label="26-letter Morse Code Binary Tree LED Circuit Board"
+          >
+            <!-- Screws, lanyard slot, title, legend: drawn by js/pcb.js for the current layout -->
+            <g id="pcbDecor" opacity="0.72"></g>
+
+            <!-- Layer 1: Subtle PCB Surface Ambient Reflections (Populated via JS) -->
+            <g id="pcbAmbientLayer" filter="url(#pcb-ambient-glow)"></g>
+
+            <!-- Layer 2: Etched Unlit Silkscreen Traces (Populated via JS) -->
+            <g id="pcbBaseTracesLayer"></g>
+
+            <!-- Layer 3: Illuminated Active Signal Traces — Bloom Duplicate -->
+            <g id="pcbActiveTracesBloom" filter="url(#led-bloom)"></g>
+
+            <!-- Layer 4: Illuminated Active Signal Traces — Hex-Masked Crisp Vector -->
+            <g id="pcbActiveTracesCrisp" mask="url(#hex-led-mask)"></g>
+
+            <!-- Layer 5: Etched Unlit Node Outlines & Silkscreen Letter Labels -->
+            <g id="pcbBaseNodesLayer"></g>
+
+            <!-- Layer 6: Illuminated LED Nodes — Bloom Duplicate -->
+            <g id="pcbNodesBloomLayer" filter="url(#led-bloom)"></g>
+
+            <!-- Layer 7: Illuminated LED Nodes — Hex-Masked Crisp Vector -->
+            <g id="pcbNodesCrispLayer" mask="url(#hex-led-mask)"></g>
+
+            <!-- Layer 8: Interactive Hit Targets (Click-to-Inspect) -->
+            <g id="pcbHitLayer"></g>
+          </svg>
+        </div>
+
+        <!-- Integrated Tactile Thumb Push-Button & Optional Quick-Tap Paddles -->
+        <div class="keyer-deck">
+          <div class="keyer-row">
+            <button type="button" class="paddle-btn dash-paddle" id="btnDashPaddle" aria-label="Input Dash">
+              <span class="paddle-glyph dash-glyph"></span>
+              <span>DASH</span>
+            </button>
+
+            <div class="thumb-switch-well">
+              <button
+                type="button"
+                class="thumb-switch"
+                id="thumbKeyerBtn"
+                aria-label="Hold to key Morse code (short press dot, long press dash)"
+              >
+                <span class="thumb-switch-led"></span>
+                <span>KEY</span>
+              </button>
+            </div>
+
+            <button type="button" class="paddle-btn dot-paddle" id="btnDotPaddle" aria-label="Input Dot">
+              <span class="paddle-glyph dot-glyph"></span>
+              <span>DOT</span>
+            </button>
+          </div>
+          <div class="keyer-hint">
+            <span class="hint-keys">Hold <kbd>SPACE</kbd> or the KEY button (short = <span class="c-dot">·</span>, long = <span class="c-dash">—</span>) · Paddles <kbd>←</kbd>/<kbd>K</kbd> <kbd>→</kbd>/<kbd>J</kbd> · Click any letter to hear it</span>
+            <span class="hint-touch">Hold KEY: short = <span class="c-dot">·</span>, long = <span class="c-dash">—</span> · Tap any letter to hear it</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================================
+       FLOATING GLASSMORPHIC BOTTOM TOOLBAR (MICRO-LED AGENT STYLE)
+       ========================================================================= -->
+  <nav class="floating-toolbar" aria-label="Trainer Controls">
+    <div class="toolbar-main">
+    <div class="mode-switcher" role="tablist" aria-label="Trainer mode">
+        <button type="button" class="mode-btn active" data-mode="keyer" role="tab" aria-selected="true">Keyer</button>
+        <button type="button" class="mode-btn" data-mode="encode" role="tab" aria-selected="false">Encode</button>
+        <button type="button" class="mode-btn" data-mode="quiz" role="tab" aria-selected="false">Quiz</button>
+      </div>
+      <button type="button" class="settings-btn" id="btnSettings" aria-expanded="false" aria-controls="toolbarExtras">
+        <span id="settingsWpm">14</span>&nbsp;WPM
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" d="M2 4h7M12 4h2M2 8h2M7 8h7M2 12h9M14 12h0"/><circle cx="10.5" cy="4" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="5.5" cy="8" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="12.5" cy="12" r="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+      </button>
+    </div>
+
+    <div class="toolbar-extras" id="toolbarExtras">
+
+    <div class="toolbar-divider"></div>
+
+    <div class="toggle-group">
+      <button type="button" class="toggle-pill on" id="toggleHexMask" aria-pressed="true">
+        <span class="dot-ind"></span>Hex Mask
+      </button>
+      <button type="button" class="toggle-pill on" id="toggleGlow" aria-pressed="true">
+        <span class="dot-ind"></span>Glow
+      </button>
+      <button type="button" class="toggle-pill on" id="toggleSound" aria-pressed="true">
+        <span class="dot-ind"></span>Sound
+      </button>
+      <button type="button" class="icon-btn" id="btnPalette" aria-pressed="false" title="Colour-blind safe colours" aria-label="Colour-blind safe colours">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4"/>
+          <path d="M8 2a6 6 0 0 1 0 12Z" fill="currentColor"/>
+        </svg>
+      </button>
+      <button type="button" class="icon-btn" id="btnTheme" aria-pressed="false" title="Light mode">
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path class="icon-moon" d="M13.2 9.6a5.8 5.8 0 1 1-6.4-6.9 4.5 4.5 0 1 0 6.4 6.9Z"/>
+          <g class="icon-sun">
+            <circle cx="8" cy="8" r="3.1"/>
+            <g stroke-width="1.4" stroke-linecap="round">
+              <path d="M8 1.2v1.6M8 13.2v1.6M14.8 8h-1.6M2.8 8H1.2M12.8 3.2l-1.1 1.1M4.3 11.7l-1.1 1.1M12.8 12.8l-1.1-1.1M4.3 4.3 3.2 3.2"/>
+            </g>
+          </g>
+        </svg>
+      </button>
+    </div>
+
+    <div class="toolbar-divider"></div>
+
+    <div class="wpm-control" title="Morse speed in Words Per Minute">
+      <input type="range" id="wpmSlider" class="wpm-slider" min="8" max="26" step="1" value="14" aria-label="Speed WPM" />
+      <span class="wpm-label" id="wpmValue">14 WPM</span>
+    </div>
+    </div>
+  </nav>
+
+  <div id="fxLayer" aria-hidden="true"></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

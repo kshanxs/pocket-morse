@@ -1,0 +1,120 @@
+/**
+ * Where each letter sits on the board.
+ *
+ * Every letter lives on one grid cell (column c, row r). The root antenna is
+ * (0, 0); dash-first letters have c < 0, dot-first letters c > 0. One rule
+ * holds for all 26 letters:
+ *   - dash side (left):  a dash goes left,   a dot goes down
+ *   - dot side (right):  a dot goes right,   a dash goes down
+ * Some lines span more than one cell (T→M, E→A, I→U, N→D) because they
+ * have to clear the branch underneath; there are no crossings.
+ *
+ * The landscape board draws (c, r) as (x, y). The portrait board (phones)
+ * transposes it: the spine runs top to bottom, dashes go up from the root,
+ * dots go down, and depth grows to the right.
+ */
+import { ROOT_NODE, TREE_NODES } from './tree-data.js';
+
+export const GRID = {
+  // Dash side
+  T: [-1, 0], M: [-4, 0], O: [-5, 0],
+  N: [-1, 1], K: [-2, 1], Y: [-3, 1], C: [-2, 2],
+  D: [-1, 3], X: [-2, 3], B: [-1, 4],
+  G: [-4, 1], Q: [-5, 1], Z: [-4, 2],
+  // Dot side
+  E: [1, 0], I: [2, 0], S: [3, 0], H: [4, 0],
+  V: [3, 1], U: [2, 2], F: [3, 2],
+  A: [1, 3], R: [2, 3], L: [3, 3],
+  W: [1, 4], P: [2, 4], J: [1, 5]
+};
+
+const LAYOUTS = {
+  landscape: { width: 740, height: 392, step: [66, 54], origin: [403, 80], transpose: false },
+  portrait: { width: 392, height: 572, step: [56, 56], origin: [58, 320], transpose: true }
+};
+
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const OPPOSITE = { up: 'down', down: 'up', left: 'right', right: 'left' };
+
+function dirOf(dx, dy) {
+  if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 'left' : 'right';
+  return dy < 0 ? 'up' : 'down';
+}
+
+/** Distance from a node's centre to its edge in direction `dir`. */
+function halfExtent(node, dir) {
+  if (node.type === 'dot') return 9.5;
+  const alongX = dir === 'left' || dir === 'right';
+  return (node.orient === 'h') === alongX ? 12.5 : 6;
+}
+
+function labelPoint(node, dir) {
+  const [ux, uy] = DIRS[dir];
+  const off = halfExtent(node, dir) + (ux ? 10 : 9);
+  return { x: node.x + ux * off, y: node.y + uy * off };
+}
+
+export function computeLayout(mode = 'landscape') {
+  const cfg = LAYOUTS[mode] || LAYOUTS.landscape;
+  const [sx, sy] = cfg.step;
+  const [ox, oy] = cfg.origin;
+  const place = (c, r) =>
+    cfg.transpose ? { x: ox + r * sx, y: oy + c * sy } : { x: ox + c * sx, y: oy + r * sy };
+
+  const root = { ...ROOT_NODE, ...place(0, 0), rotate: cfg.transpose ? 90 : 0 };
+  const byId = { ROOT: root };
+  const nodes = TREE_NODES.map((n) => {
+    const [c, r] = GRID[n.id];
+    const node = { ...n, ...place(c, r), spine: r === 0 };
+    byId[n.id] = node;
+    return node;
+  });
+
+  // Edges decide each dash's orientation and which sides are taken.
+  const taken = {};
+  for (const id of Object.keys(byId)) taken[id] = new Set();
+  const edges = nodes.map((n) => {
+    const p = byId[n.parent];
+    const d = dirOf(n.x - p.x, n.y - p.y);
+    taken[p.id].add(d);
+    taken[n.id].add(OPPOSITE[d]);
+    n.orient = n.type === 'dash' ? (d === 'left' || d === 'right' ? 'h' : 'v') : 'c';
+    return { from: p, to: n };
+  });
+
+  // Labels: first free side, in order of preference, that is clear of
+  // other letters (36 units) and of labels already placed (18 units).
+  const placed = [];
+  const all = Object.values(byId);
+  for (const n of nodes) {
+    const pref = n.spine
+      ? cfg.transpose ? ['left', 'right', 'down', 'up'] : ['up', 'down', 'right', 'left']
+      : ['right', 'down', 'up', 'left'];
+    const free = pref.filter((d) => !taken[n.id].has(d));
+    let choice = free[0] || 'up';
+    for (const d of free) {
+      const pt = labelPoint(n, d);
+      const clearOfNodes = all.every((o) => o === n || Math.hypot(o.x - pt.x, o.y - pt.y) >= 36);
+      const clearOfLabels = placed.every((q) => Math.hypot(q.x - pt.x, q.y - pt.y) >= 18);
+      if (clearOfNodes && clearOfLabels) {
+        choice = d;
+        break;
+      }
+    }
+    const pt = labelPoint(n, choice);
+    n.lx = pt.x - n.x;
+    n.ly = pt.y - n.y;
+    placed.push(pt);
+  }
+
+  return {
+    mode,
+    width: cfg.width,
+    height: cfg.height,
+    root,
+    nodes,
+    edges,
+    byId,
+    hitRadius: Math.min(sx, sy) * 0.75
+  };
+}
