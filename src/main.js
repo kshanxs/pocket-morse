@@ -1,7 +1,7 @@
 /**
  * Pocket Morse: app entry point.
  * Wires together: tree data, PCB builder, keyer input, encode & quiz
- * modes, the agent face, the physics loop and the toolbar controls.
+ * modes, the agent face, the physics loop, settings persistence and controls.
  */
 import {
   COLORS,
@@ -25,13 +25,37 @@ import {
   shimmerCommitPath,
   showBranchPreview
 } from './tree-hl.js';
-import {
-  agent,
-  setAgentState,
-  triggerAgentBlink,
-  renderAgent
-} from './agent.js';
+import { agent, setAgentState, triggerAgentBlink, renderAgent } from './agent.js';
 import { spawnBurst } from './fx.js';
+
+/* =======================================================================
+   0. STORAGE & HAPTIC HELPERS
+   ======================================================================= */
+function storeGet(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storeSet(key, val) {
+  try {
+    localStorage.setItem(key, String(val));
+  } catch {
+    /* ignore storage quota / private mode errors */
+  }
+}
+
+function buzz(pattern) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    /* haptics unavailable */
+  }
+}
 
 /* =======================================================================
    1. APPLICATION STATE & TIMING (SCALES WITH WPM SLIDER)
@@ -50,7 +74,7 @@ const state = {
   inspectLabel: '',
   isKeyDown: false,
   keyDownAt: 0,
-  pendingSym: '.', // what the held key would give right now
+  pendingSym: '.',
   lastInputAt: 0,
   letterGapActive: false,
 
@@ -72,7 +96,7 @@ const state = {
 };
 
 function getTimings() {
-  const dotUnit = Math.round(1200 / state.wpm); // ms (e.g. 14 WPM -> ~86ms)
+  const dotUnit = Math.round(1200 / state.wpm);
   return {
     dotUnit,
     dashThreshold: Math.max(145, Math.min(280, Math.round(dotUnit * 2.2))),
@@ -99,22 +123,44 @@ function sleep(ms) {
 const elReadout = document.getElementById('decodedReadout');
 const elMorsePills = document.getElementById('activeMorsePills');
 const elGapFill = document.getElementById('gapProgressFill');
+const elKeyHoldFill = document.getElementById('keyHoldFill');
+const elStripLamp = document.getElementById('stripLamp');
+
+function escapeHtml(str) {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
 
 function renderReadout() {
-  if (!state.decodedText) {
+  const pendingNode = state.currentCode ? NODE_BY_CODE[state.currentCode] : null;
+  if (!state.decodedText && !pendingNode) {
     elReadout.innerHTML =
       '<span class="readout-placeholder">Key or tap a letter</span><span class="led-cursor"></span>';
-  } else {
-    const safe = state.decodedText.replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    elReadout.innerHTML = `<span>${safe}</span><span class="led-cursor"></span>`;
-    elReadout.scrollLeft = elReadout.scrollWidth;
+    return;
   }
+  const safe = escapeHtml(state.decodedText);
+  const pendingHtml = pendingNode
+    ? `<span class="readout-pending" aria-hidden="true">${pendingNode.id}</span>`
+    : '';
+  elReadout.innerHTML = `<span>${safe}</span>${pendingHtml}<span class="led-cursor"></span>`;
+  elReadout.scrollLeft = elReadout.scrollWidth;
 }
 
 function resetGap() {
   state.letterGapActive = false;
-  elGapFill.style.width = '0%';
+  elGapFill.style.transform = 'scaleX(0)';
   elGapFill.classList.remove('leaf');
+}
+
+function appendSymbolChips(container, code, animateLast = false) {
+  const chars = [...code];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const chip = document.createElement('span');
+    chip.className = `sym-chip ${ch === '.' ? 'dot' : 'dash'}`;
+    chip.textContent = ch === '.' ? '·' : '—';
+    if (animateLast && i === chars.length - 1) chip.classList.add('fresh');
+    container.appendChild(chip);
+  }
 }
 
 function renderActiveMorsePills() {
@@ -127,24 +173,14 @@ function renderActiveMorsePills() {
     return;
   }
 
-  const chars = [...state.currentCode];
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    const chip = document.createElement('span');
-    chip.className = `sym-chip ${ch === '.' ? 'dot' : 'dash'}`;
-    chip.textContent = ch === '.' ? '·' : '—';
-    // Animate only the most recent chip
-    if (i === chars.length - 1) chip.classList.add('fresh');
-    elMorsePills.appendChild(chip);
-  }
+  appendSymbolChips(elMorsePills, state.currentCode, true);
 
-  // What one more dot / dash would give, or that this letter is a dead end
   if (state.currentCode) {
     const { dot, dash } = childrenOf(state.currentCode);
     if (!dot && !dash) {
       const end = document.createElement('span');
       end.className = 'end-chip';
-      end.textContent = 'end';
+      end.textContent = 'final';
       end.title = 'No letter continues from here';
       elMorsePills.appendChild(end);
     } else {
@@ -170,12 +206,13 @@ function inputSymbol(sym) {
   const matchedNode = NODE_BY_CODE[nextCode];
 
   if (!matchedNode || nextCode.length > 4) {
-    // Invalid Morse sequence -> ERROR reaction
     state.currentCode = '';
     resetGap();
     clearTreeHighlights();
     setAgentState('ERROR');
     AudioEngine.playChime(false);
+    buzz([24, 30, 24]);
+    renderReadout();
     renderActiveMorsePills();
     return;
   }
@@ -187,9 +224,9 @@ function inputSymbol(sym) {
   highlightPathForCode(state.currentCode, true);
   showBranchPreview(state.currentCode);
   elGapFill.classList.toggle('leaf', isLeaf(state.currentCode));
+  renderReadout();
   renderActiveMorsePills();
 
-  // Micro-LED Agent looks toward the active branch
   setAgentState('KEYING', {
     color: sym === '.' ? COLORS.dot : COLORS.dash,
     gazeX: sym === '.' ? 2.4 : -2.4,
@@ -209,6 +246,7 @@ function commitCurrentLetter() {
   if (!node) {
     clearTreeHighlights();
     setAgentState('ERROR');
+    renderReadout();
     return;
   }
 
@@ -241,11 +279,10 @@ function handleKeyerDown() {
 
   thumbBtn.classList.add('is-down', 'phase-dot');
   thumbBtn.classList.remove('phase-dash');
+  elStripLamp.classList.remove('is-tx-dash');
   AudioEngine.startTone(680);
+  buzz(10);
 
-  // Light the path so far (or just the antenna) and preview where a dot
-  // would land; the animation loop switches the preview to the dash child
-  // once the hold passes the dash threshold.
   if (state.currentCode) {
     highlightPathForCode(state.currentCode, true);
   } else {
@@ -264,6 +301,8 @@ function handleKeyerUp() {
   const heldMs = performance.now() - state.keyDownAt;
 
   thumbBtn.classList.remove('is-down', 'phase-dot', 'phase-dash');
+  elStripLamp.classList.remove('is-tx-dash');
+  elKeyHoldFill.style.transform = 'scaleX(0)';
   AudioEngine.stopTone();
 
   const { dashThreshold } = getTimings();
@@ -271,12 +310,13 @@ function handleKeyerUp() {
   inputSymbol(sym);
 }
 
-// Pointer events for reliable touch + mouse hold on the thumb button
 thumbBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try {
     thumbBtn.setPointerCapture(e.pointerId);
-  } catch {}
+  } catch {
+    /* ignore capture errors */
+  }
   handleKeyerDown();
 });
 thumbBtn.addEventListener('pointerup', (e) => {
@@ -285,27 +325,69 @@ thumbBtn.addEventListener('pointerup', (e) => {
 });
 thumbBtn.addEventListener('pointercancel', () => handleKeyerUp());
 
-// Quick-tap paddles
+// Zero-latency paddles (pointerdown + keyboard activation)
 const btnDotPaddle = document.getElementById('btnDotPaddle');
 const btnDashPaddle = document.getElementById('btnDashPaddle');
 
 function tapPaddle(sym, btnEl) {
   const { playDot, playDash } = getTimings();
   btnEl.classList.add('pressed');
-  setTimeout(() => btnEl.classList.remove('pressed'), 130);
+  if (sym === '-') elStripLamp.classList.add('is-tx-dash');
+  setTimeout(() => {
+    btnEl.classList.remove('pressed');
+    elStripLamp.classList.remove('is-tx-dash');
+  }, 130);
   AudioEngine.playBeep(sym === '.' ? playDot : playDash, 680);
+  buzz(sym === '.' ? 12 : 26);
   inputSymbol(sym);
 }
 
-btnDotPaddle.addEventListener('click', () => tapPaddle('.', btnDotPaddle));
-btnDashPaddle.addEventListener('click', () => tapPaddle('-', btnDashPaddle));
+function bindPaddle(btnEl, sym) {
+  btnEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    tapPaddle(sym, btnEl);
+  });
+  btnEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!e.repeat) tapPaddle(sym, btnEl);
+    }
+  });
+}
+bindPaddle(btnDotPaddle, '.');
+bindPaddle(btnDashPaddle, '-');
 
-// Keyboard controls (Space = key, G or Left = dash, H or Right = dot)
+// Backspace: removes last pending symbol if keying, otherwise last decoded letter
+function handleBackspace() {
+  if (state.currentCode) {
+    state.currentCode = state.currentCode.slice(0, -1);
+    if (state.currentCode) {
+      state.lastInputAt = performance.now();
+      state.letterGapActive = true;
+      highlightPathForCode(state.currentCode, true);
+      showBranchPreview(state.currentCode);
+      elGapFill.classList.toggle('leaf', isLeaf(state.currentCode));
+    } else {
+      resetGap();
+      clearTreeHighlights();
+    }
+    renderReadout();
+    renderActiveMorsePills();
+    return;
+  }
+  if (state.decodedText.length > 0) {
+    state.decodedText = state.decodedText.slice(0, -1);
+    renderReadout();
+  }
+}
+
+// Keyboard controls (Space = key, G or Left = dash, H or Right = dot, Backspace = delete)
 window.addEventListener('keydown', (e) => {
   const active = document.activeElement;
   if (active && active.tagName === 'INPUT') return;
-  if (e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts alone
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'Space') {
+    if (active && active.tagName === 'BUTTON' && active !== thumbBtn) return;
     e.preventDefault();
     if (!e.repeat) handleKeyerDown();
   } else if (e.code === 'KeyH' || e.code === 'ArrowRight') {
@@ -315,10 +397,8 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (!e.repeat) tapPaddle('-', btnDashPaddle);
   } else if (e.code === 'Backspace') {
-    if (state.decodedText.length > 0) {
-      state.decodedText = state.decodedText.slice(0, -1);
-      renderReadout();
-    }
+    e.preventDefault();
+    handleBackspace();
   }
 });
 
@@ -331,27 +411,22 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
-// Unlock the Web Audio context on the very first user gesture (iOS/Android)
-['touchstart', 'pointerdown', 'keydown'].forEach((gestureEvent) => {
-  const unlockOnce = () => {
-    AudioEngine.unlock();
-    window.removeEventListener(gestureEvent, unlockOnce);
-  };
-  window.addEventListener(gestureEvent, unlockOnce, { passive: true });
-});
+// Web Audio unlocks itself on the first user gesture (see audio.js).
 
 /* =======================================================================
    4. CLICK-TO-INSPECT ANY OF THE 26 LETTER NODES
    ======================================================================= */
-async function inspectNode(node) {
+async function inspectNode(node, { audioOnly = false } = {}) {
   if (state.isPlayingEncode) stopEncodePlayback();
   state.currentCode = '';
   resetGap();
+  renderReadout();
 
   const runId = ++state.inspectRunId;
-  const pretty = codeToMorse(node.code);
-  state.inspectLabel = `${node.id}  ${pretty}`;
-  renderActiveMorsePills();
+  if (!audioOnly) {
+    state.inspectLabel = `${node.id}  ${codeToMorse(node.code)}`;
+    renderActiveMorsePills();
+  }
 
   const { playDot, playDash, playIntraGap } = getTimings();
   let prefix = '';
@@ -362,7 +437,7 @@ async function inspectNode(node) {
     prefix += sym;
     const dur = sym === '.' ? playDot : playDash;
 
-    highlightPathForCode(prefix, true);
+    if (!audioOnly) highlightPathForCode(prefix, true);
     AudioEngine.playBeep(dur, 680);
     setAgentState('KEYING', {
       color: sym === '.' ? COLORS.dot : COLORS.dash,
@@ -374,7 +449,9 @@ async function inspectNode(node) {
   }
 
   if (state.inspectRunId !== runId) return;
-  shimmerCommitPath(node.code, () => state.inspectRunId === runId && isIdle());
+  if (!audioOnly) {
+    shimmerCommitPath(node.code, () => state.inspectRunId === runId && isIdle());
+  }
   setAgentState('DECODED', { duration: 0.85 });
 
   await sleep(950);
@@ -391,6 +468,12 @@ const encodeInput = document.getElementById('encodeInput');
 const btnPlayEncode = document.getElementById('btnPlayEncode');
 const playEncodeLabel = document.getElementById('playEncodeLabel');
 const encodeLiveChars = document.getElementById('encodeLiveChars');
+const encodeMorsePreview = document.getElementById('encodeMorsePreview');
+
+function renderEncodePreview(text) {
+  const morse = textToMorse(text);
+  encodeMorsePreview.textContent = morse ? morse.replace(/\./g, '·').replace(/-/g, '—') : '';
+}
 
 function renderEncodeChars(text, activeIdx = -1) {
   encodeLiveChars.innerHTML = '';
@@ -404,6 +487,7 @@ function renderEncodeChars(text, activeIdx = -1) {
     span.textContent = ch === ' ' ? '␣' : ch;
     encodeLiveChars.appendChild(span);
   }
+  renderEncodePreview(clean);
 }
 
 function stopEncodePlayback() {
@@ -502,11 +586,18 @@ encodeInput.addEventListener('input', () => {
   if (!state.isPlayingEncode) renderEncodeChars(encodeInput.value, -1);
 });
 
-// "Copy Morse" — copies the pattern of the current input text
+encodeInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (state.isPlayingEncode) stopEncodePlayback();
+    else startEncodePlayback();
+  }
+});
+
 const btnCopyMorse = document.getElementById('btnCopyMorse');
 btnCopyMorse.addEventListener('click', async () => {
   const morse = textToMorse(encodeInput.value);
-  const label = btnCopyMorse.textContent;
+  const label = 'Copy Morse';
   try {
     await navigator.clipboard.writeText(morse || '·');
     btnCopyMorse.textContent = 'Copied';
@@ -543,9 +634,9 @@ const quizFilter = document.getElementById('quizFilter');
 
 const FILTER_SETS = {
   '': null,
-  AEIO: 'AEIO',
-  TUN: 'TUN',
-  PQXZ: 'PQXZ'
+  ETAOINSRHD: 'ETAOINSRHD',
+  ETIANM: 'ETIANM',
+  BCFJLPQVXYZ: 'BCFJLPQVXYZ'
 };
 
 function quizPool() {
@@ -558,15 +649,24 @@ function quizPool() {
 function pickNextQuizLetter() {
   const letters = quizPool();
   let next = state.quizTarget;
-  while (next === state.quizTarget) {
+  while (next === state.quizTarget && letters.length > 1) {
     next = letters[Math.floor(Math.random() * letters.length)];
   }
   state.quizTarget = next;
-  // Pop animation on the target badge
   elQuizTarget.classList.remove('pop');
-  void elQuizTarget.offsetWidth; // reflow to restart the keyframe
+  void elQuizTarget.offsetWidth;
   elQuizTarget.classList.add('pop');
   updateQuizUI('Key this letter');
+}
+
+function renderQuizHint(code) {
+  elQuizHint.innerHTML = '';
+  elQuizHint.classList.toggle('is-hidden-hint', state.quizBlind);
+  if (state.quizBlind) {
+    elQuizHint.textContent = 'Hint hidden — tap letter to hear';
+    return;
+  }
+  appendSymbolChips(elQuizHint, code, false);
 }
 
 function updateQuizUI(promptMsg, tone = '') {
@@ -575,14 +675,12 @@ function updateQuizUI(promptMsg, tone = '') {
   elQuizPrompt.textContent = promptMsg;
   elQuizPrompt.classList.toggle('success', tone === 'success');
   elQuizPrompt.classList.toggle('fail', tone === 'fail');
-  elQuizHint.textContent = state.quizBlind ? 'Hint hidden' : codeToMorse(node.code);
-  elQuizHint.classList.toggle('is-hidden-hint', state.quizBlind);
+  renderQuizHint(node.code);
   btnToggleHint.textContent = state.quizBlind ? 'Show hint' : 'Hide hint';
   btnToggleHint.setAttribute('aria-pressed', String(state.quizBlind));
   elQuizStreak.textContent = String(state.quizStreak);
   elQuizBest.textContent = String(state.quizBest);
-  // Glow the target letter on the board, unless the hint is hidden
-  // (its position would give the code away)
+  // Show the precision beacon reticle on the board unless the hint is hidden
   setTarget(state.mode === 'quiz' && !state.quizBlind ? state.quizTarget : null);
   elQuizAcc.textContent =
     state.quizTotal === 0 ? '–' : `${Math.round((state.quizCorrect / state.quizTotal) * 100)}%`;
@@ -593,25 +691,36 @@ function handleQuizSubmission(letter, code) {
   if (letter === state.quizTarget) {
     state.quizCorrect++;
     state.quizStreak++;
-    state.quizBest = Math.max(state.quizBest, state.quizStreak);
+    if (state.quizStreak > state.quizBest) {
+      state.quizBest = state.quizStreak;
+      storeSet('morse-quiz-best', state.quizBest);
+    }
     state.decodedText += letter;
     renderReadout();
     shimmerCommitPath(code, isIdle);
     setAgentState('DECODED', { duration: 0.9 });
     AudioEngine.playChime(true);
+    buzz([14, 28, 14]);
     burstAtReadout();
-    updateQuizUI(`Correct, that was ${letter}`, 'success');
+    updateQuizUI(`Correct — ${letter}`, 'success');
     setTimeout(() => {
       if (state.mode === 'quiz') pickNextQuizLetter();
-    }, 720);
+    }, 680);
   } else {
     state.quizStreak = 0;
     clearTreeHighlights();
     setAgentState('ERROR', { duration: 0.95 });
     AudioEngine.playChime(false);
-    updateQuizUI(`You keyed ${letter}. Try ${state.quizTarget} again`, 'fail');
+    buzz([30, 30, 30]);
+    renderReadout();
+    updateQuizUI(`Keyed ${letter} — try ${state.quizTarget} again`, 'fail');
   }
 }
+
+elQuizTarget.addEventListener('click', () => {
+  const node = NODE_BY_ID[state.quizTarget];
+  if (node) inspectNode(node, { audioOnly: state.quizBlind });
+});
 
 btnToggleHint.addEventListener('click', () => {
   state.quizBlind = !state.quizBlind;
@@ -622,6 +731,7 @@ btnSkipQuiz.addEventListener('click', () => {
   state.currentCode = '';
   resetGap();
   clearTreeHighlights();
+  renderReadout();
   renderActiveMorsePills();
   pickNextQuizLetter();
 });
@@ -637,8 +747,9 @@ quizFilter.querySelectorAll('.filter-chip').forEach((chip) => {
 });
 
 /* =======================================================================
-   7. MODE SWITCHER & FLOATING TOOLBAR CONTROLS
+   7. MODE SWITCHER, TOP STRIP & SETTINGS SHEET CONTROLS
    ======================================================================= */
+const keyerPanel = document.getElementById('keyerPanel');
 const encodePanel = document.getElementById('encodePanel');
 const quizPanel = document.getElementById('quizPanel');
 
@@ -653,6 +764,7 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
     state.inspectLabel = '';
     resetGap();
     clearTreeHighlights();
+    renderReadout();
     renderActiveMorsePills();
 
     document.querySelectorAll('.mode-btn').forEach((b) => {
@@ -662,8 +774,10 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
     });
 
     document.querySelector('.device').dataset.mode = mode;
-    encodePanel.classList.toggle('is-hidden', mode !== 'encode');
-    quizPanel.classList.toggle('is-hidden', mode !== 'quiz');
+    for (const [panel, m] of [[keyerPanel, 'keyer'], [encodePanel, 'encode'], [quizPanel, 'quiz']]) {
+      panel.classList.toggle('is-off', mode !== m);
+      panel.inert = mode !== m;
+    }
 
     if (mode !== 'quiz') setTarget(null);
     if (mode === 'encode') {
@@ -675,133 +789,92 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
   });
 });
 
-// Hex Mask Toggle
+// Hex LED Grid Toggle
 const toggleHexMask = document.getElementById('toggleHexMask');
-toggleHexMask.addEventListener('click', () => {
-  state.hexMaskOn = !state.hexMaskOn;
-  toggleHexMask.classList.toggle('on', state.hexMaskOn);
+function applyHexMask(on) {
+  state.hexMaskOn = !!on;
   toggleHexMask.setAttribute('aria-pressed', String(state.hexMaskOn));
-
   const pcbMaskVal = state.hexMaskOn ? 'url(#hex-led-mask)' : 'none';
-
   document.getElementById('pcbActiveTracesCrisp').setAttribute('mask', pcbMaskVal);
   document.getElementById('pcbNodesCrispLayer').setAttribute('mask', pcbMaskVal);
-});
+  storeSet('morse-hex', state.hexMaskOn ? '1' : '0');
+}
+toggleHexMask.addEventListener('click', () => applyHexMask(!state.hexMaskOn));
 
-// Glow Toggle
+// LED Glow Toggle
 const toggleGlow = document.getElementById('toggleGlow');
-toggleGlow.addEventListener('click', () => {
-  state.glowOn = !state.glowOn;
-  toggleGlow.classList.toggle('on', state.glowOn);
+function applyGlow(on) {
+  state.glowOn = !!on;
   toggleGlow.setAttribute('aria-pressed', String(state.glowOn));
-
   const bloomDisp = state.glowOn ? '' : 'none';
   document.getElementById('pcbAmbientLayer').style.display = bloomDisp;
   document.getElementById('pcbActiveTracesBloom').style.display = bloomDisp;
   document.getElementById('pcbNodesBloomLayer').style.display = bloomDisp;
   document.getElementById('agentBloomLayer').style.display = bloomDisp;
   document.getElementById('agentAmbient').style.display = bloomDisp;
-});
+  storeSet('morse-glow', state.glowOn ? '1' : '0');
+}
+toggleGlow.addEventListener('click', () => applyGlow(!state.glowOn));
 
-// Sound Toggle
+// Sound Toggle (synced between top strip quick button and settings sheet)
 const toggleSound = document.getElementById('toggleSound');
-toggleSound.addEventListener('click', () => {
-  state.soundOn = !state.soundOn;
-  toggleSound.classList.toggle('on', state.soundOn);
+const btnQuickSound = document.getElementById('btnQuickSound');
+function applySound(on) {
+  state.soundOn = !!on;
   toggleSound.setAttribute('aria-pressed', String(state.soundOn));
+  btnQuickSound.setAttribute('aria-pressed', String(state.soundOn));
+  elStripLamp.classList.toggle('is-muted', !state.soundOn);
   AudioEngine.setEnabled(state.soundOn);
-});
-
-// Theme (dark / light) and look (Instrument / Synth). Both are pure CSS:
-// html[data-theme] x html[data-design] pick the token set in main.css.
-const TINTS = ['paper', 'butter', 'apricot', 'rose', 'sky', 'mint', 'lilac'];
-
-/** The page colour as hex, for the browser's theme-color (the CSS may use oklch). */
-function pageColourHex() {
-  try {
-    const c = document.createElement('canvas');
-    c.width = c.height = 1;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = getComputedStyle(document.body).backgroundColor;
-    ctx.fillRect(0, 0, 1, 1);
-    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-    return `#${[r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
-  } catch {
-    return '#0e0e10';
-  }
+  storeSet('morse-sound', state.soundOn ? '1' : '0');
 }
-function syncLookButtons() {
-  const root = document.documentElement;
+toggleSound.addEventListener('click', () => applySound(!state.soundOn));
+btnQuickSound.addEventListener('click', () => applySound(!state.soundOn));
+
+// Theme (Dark / Light)
+const btnQuickTheme = document.getElementById('btnQuickTheme');
+function syncThemeButtons() {
+  const theme = document.documentElement.getAttribute('data-theme') || 'light';
   document.querySelectorAll('[data-theme-opt]').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.themeOpt === root.dataset.theme));
+    b.setAttribute('aria-pressed', String(b.dataset.themeOpt === theme));
   });
-  document.querySelectorAll('[data-design-opt]').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.designOpt === root.dataset.design));
-  });
-  document.querySelectorAll('[data-tint-opt]').forEach((b) => {
-    b.setAttribute('aria-pressed', String(b.dataset.tintOpt === root.dataset.tint));
-  });
-  // Tints only apply to the light theme
-  document.getElementById('tintRow').hidden = root.dataset.theme !== 'light';
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', pageColourHex());
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#e7e7e3' : '#0e0e0d');
 }
-function applyTint(tint) {
-  if (!TINTS.includes(tint)) return;
-  document.documentElement.setAttribute('data-tint', tint);
-  try {
-    localStorage.setItem('morse-tint', tint);
-  } catch {}
-  syncLookButtons();
-}
-document.querySelectorAll('[data-tint-opt]').forEach((b) => {
-  b.addEventListener('click', () => applyTint(b.dataset.tintOpt));
-});
+
 function applyTheme(theme) {
-  const changed = document.documentElement.getAttribute('data-theme') !== theme;
-  document.documentElement.setAttribute('data-theme', theme);
-  try {
-    localStorage.setItem('morse-theme', theme);
-  } catch {}
-  syncLookButtons();
-  // LEDs use deeper colours on the light display, so redraw the board
+  const next = theme === 'light' ? 'light' : 'dark';
+  const changed = document.documentElement.getAttribute('data-theme') !== next;
+  document.documentElement.setAttribute('data-theme', next);
+  storeSet('morse-theme', next);
+  syncThemeButtons();
   if (changed) refreshLedColours(true);
 }
-function applyDesign(design) {
-  document.documentElement.setAttribute('data-design', design);
-  try {
-    localStorage.setItem('morse-design', design);
-  } catch {}
-  syncLookButtons();
-  fitBoard();
-}
+
 document.querySelectorAll('[data-theme-opt]').forEach((b) => {
   b.addEventListener('click', () => applyTheme(b.dataset.themeOpt));
 });
-document.querySelectorAll('[data-design-opt]').forEach((b) => {
-  b.addEventListener('click', () => applyDesign(b.dataset.designOpt));
+btnQuickTheme.addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
 });
 
-// Colour-blind safe palette (rebuilds the board with the new LED colours)
+// Colour-blind safe palette
 const btnPalette = document.getElementById('btnPalette');
-/** Apply the LED colours for the current palette and theme. */
 function refreshLedColours(rebuild) {
-  applyPalette(state.palette, document.documentElement.getAttribute('data-theme'));
+  applyPalette(state.palette);
   if (rebuild) {
     rebuildBoard();
     agent.lastShapeKey = '';
     setAgentState('IDLE');
   }
 }
+
 function setPalette(name, rebuild = true) {
   state.palette = name === 'contrast' ? 'contrast' : 'classic';
-  applyPalette(state.palette, document.documentElement.getAttribute('data-theme'));
+  applyPalette(state.palette);
   document.documentElement.setAttribute('data-palette', state.palette);
   btnPalette.setAttribute('aria-pressed', String(state.palette === 'contrast'));
-  btnPalette.classList.toggle('on', state.palette === 'contrast');
-  try {
-    localStorage.setItem('morse-palette', state.palette);
-  } catch {}
+  storeSet('morse-palette', state.palette);
   if (rebuild) {
     rebuildBoard();
     agent.lastShapeKey = '';
@@ -815,13 +888,21 @@ btnPalette.addEventListener('click', () => {
 // WPM Speed Slider
 const wpmSlider = document.getElementById('wpmSlider');
 const wpmValue = document.getElementById('wpmValue');
-wpmSlider.addEventListener('input', () => {
-  state.wpm = Number(wpmSlider.value);
-  wpmValue.textContent = `${state.wpm} wpm`;
-  document.getElementById('settingsWpm').textContent = String(state.wpm);
-});
+const wpmTimingMeta = document.getElementById('wpmTimingMeta');
+const settingsWpm = document.getElementById('settingsWpm');
 
-// Settings sheet: opens above the toolbar, closes on an outside tap or Escape
+function applyWpm(wpm) {
+  const clamped = Math.max(8, Math.min(26, Number(wpm) || 14));
+  state.wpm = clamped;
+  wpmSlider.value = String(clamped);
+  wpmValue.textContent = `${clamped} wpm`;
+  settingsWpm.textContent = String(clamped);
+  wpmTimingMeta.textContent = `dash ${getTimings().dashThreshold} ms`;
+  storeSet('morse-wpm', clamped);
+}
+wpmSlider.addEventListener('input', () => applyWpm(wpmSlider.value));
+
+// Settings sheet open/close
 const toolbar = document.querySelector('.floating-toolbar');
 const btnSettings = document.getElementById('btnSettings');
 const settingsSheet = document.getElementById('settingsSheet');
@@ -843,8 +924,11 @@ document.addEventListener('pointerdown', (e) => {
   if (!toolbar.contains(e.target)) setSettingsOpen(false);
 });
 
-// Readout Space & Clear Buttons
+// Readout Backspace, Space & Clear Buttons
+document.getElementById('btnBackspace').addEventListener('click', handleBackspace);
+
 document.getElementById('btnAddSpace').addEventListener('click', () => {
+  if (state.currentCode) commitCurrentLetter();
   if (state.decodedText && !state.decodedText.endsWith(' ')) {
     state.decodedText += ' ';
     renderReadout();
@@ -861,7 +945,6 @@ document.getElementById('btnClearReadout').addEventListener('click', () => {
   renderActiveMorsePills();
 });
 
-// Clicking the Agent face triggers a manual playful blink
 document.getElementById('agentFaceBox').addEventListener('click', () => {
   triggerAgentBlink();
 });
@@ -869,21 +952,28 @@ document.getElementById('agentFaceBox').addEventListener('click', () => {
 /* =======================================================================
    8. SINGLE CLAMPED REQUESTANIMATIONFRAME PHYSICS LOOP (dt <= 0.05s)
    ======================================================================= */
-
 let lastFrameTime = performance.now();
 
 function animate(now) {
   const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
   lastFrameTime = now;
 
-  // 1. Live thumb-switch hold phase indicator (DOT green -> DASH red-amber)
+  // 1. Live thumb-switch hold gauge & phase indicator (DOT -> DASH at 68% tick)
   if (state.isKeyDown) {
     const heldMs = now - state.keyDownAt;
     const { dashThreshold } = getTimings();
+    const fillRatio =
+      heldMs < dashThreshold
+        ? (heldMs / dashThreshold) * 0.68
+        : Math.min(1, 0.68 + ((heldMs - dashThreshold) / (dashThreshold * 0.65)) * 0.32);
+    elKeyHoldFill.style.transform = `scaleX(${fillRatio.toFixed(4)})`;
+
     if (heldMs >= dashThreshold) {
       if (!thumbBtn.classList.contains('phase-dash')) {
         thumbBtn.classList.remove('phase-dot');
         thumbBtn.classList.add('phase-dash');
+        elStripLamp.classList.add('is-tx-dash');
+        buzz(16);
       }
       if (state.pendingSym !== '-') {
         state.pendingSym = '-';
@@ -892,12 +982,12 @@ function animate(now) {
     }
   }
 
-  // 2. Auto-commit letter gap timer & smooth progress bar
+  // 2. Auto-commit letter gap timer & GPU-accelerated progress bar
   if (state.letterGapActive && state.currentCode && !state.isKeyDown) {
     const elapsed = now - state.lastInputAt;
     const { letterGap } = getTimings();
-    const pct = Math.min(100, (elapsed / letterGap) * 100);
-    elGapFill.style.width = `${pct.toFixed(1)}%`;
+    const ratio = Math.min(1, elapsed / letterGap);
+    elGapFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
     if (elapsed >= letterGap) {
       commitCurrentLetter();
     }
@@ -950,25 +1040,18 @@ function animate(now) {
    9. BOARD LAYOUT — wide board on tablets/desktops, tall board on phones
    ======================================================================= */
 const phoneBoard = window.matchMedia('(max-width: 560px)');
-
-/**
- * Shrink the board so the KEY row stays above the bottom toolbar, but never
- * below 72% size on the tall phone board or 60% on the wide board (letters
- * stay readable; the page scrolls instead on very short screens).
- */
 const BOARD_MIN_SCALE = { portrait: 0.72, landscape: 0.6 };
+
 function fitBoard() {
   const svg = document.getElementById('pcbSvg');
   svg.style.maxHeight = '';
   const L = getLayout();
   if (!L) return;
   const svgHeight = svg.getBoundingClientRect().height;
-  // Everything on the page above and below the board, down to the device's bottom edge
   const deviceBottom = document.querySelector('.device').getBoundingClientRect().bottom + window.scrollY;
   const rest = deviceBottom - svgHeight;
   const toolbarTop = toolbar.querySelector('.toolbar-main').getBoundingClientRect().top;
-  const available = toolbarTop - 8 - rest;
-  // The board's natural height at the current width, times the floor for this board
+  const available = toolbarTop - 10 - rest;
   const minHeight = svgHeight * (BOARD_MIN_SCALE[L.mode] || 0.72);
   svg.style.maxHeight = `${Math.round(Math.max(available, minHeight))}px`;
 }
@@ -978,7 +1061,6 @@ if (document.fonts) document.fonts.ready.then(fitBoard);
 function rebuildBoard() {
   buildPcbSvg(computeLayout(phoneBoard.matches ? 'portrait' : 'landscape'), inspectNode);
   fitBoard();
-  // Re-light whatever is in progress on the new board
   if (state.currentCode) {
     highlightPathForCode(state.currentCode, true);
     showBranchPreview(state.currentCode);
@@ -989,24 +1071,36 @@ function rebuildBoard() {
    10. INITIALIZE
    ======================================================================= */
 function init() {
-  // Restore persisted theme
-  let stored = null;
-  try {
-    stored = localStorage.getItem('morse-theme');
-  } catch {}
-  if (stored === 'dark' || stored === 'light') document.documentElement.setAttribute('data-theme', stored);
-  syncLookButtons();
+  const savedTheme = storeGet('morse-theme');
+  if (savedTheme === 'dark' || savedTheme === 'light') {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  }
+  syncThemeButtons();
 
-  try {
-    if (localStorage.getItem('morse-palette') === 'contrast') setPalette('contrast', false);
-  } catch {}
+  if (storeGet('morse-palette') === 'contrast') setPalette('contrast', false);
   refreshLedColours(false);
-  setAgentState('IDLE'); // pick up the LED colour for this theme
 
+  const savedWpm = storeGet('morse-wpm');
+  applyWpm(savedWpm ? Number(savedWpm) : state.wpm);
+
+  const savedSound = storeGet('morse-sound');
+  applySound(savedSound === null ? true : savedSound !== '0');
+
+  const savedGlow = storeGet('morse-glow');
+  applyGlow(savedGlow === null ? true : savedGlow !== '0');
+
+  const savedHex = storeGet('morse-hex');
+  applyHexMask(savedHex === null ? true : savedHex !== '0');
+
+  const savedBest = Number(storeGet('morse-quiz-best'));
+  if (Number.isFinite(savedBest) && savedBest > 0) state.quizBest = savedBest;
+
+  setAgentState('IDLE');
   initPcbInteractions(inspectNode);
   rebuildBoard();
   phoneBoard.addEventListener('change', rebuildBoard);
   renderReadout();
+  renderEncodeChars(encodeInput.value, -1);
   lastFrameTime = performance.now();
   requestAnimationFrame(animate);
 

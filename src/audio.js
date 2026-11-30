@@ -1,14 +1,13 @@
 /**
  * Web Audio CW sidetone synthesizer — 680 Hz, click-free 6 ms envelopes.
  *
- * Fixes over the original inline version:
- *  - `unlock()` must be called from a real user gesture (touchstart/keydown)
- *    so iOS + Android browsers actually allow the context to run.
- *  - `resume()` is retried on a timeout: iOS resolves `resume()` only after
- *    the context is allowed, which can take a beat after a gesture.
- *  - `stopTone()` guards against a null/NaN gain read and never schedules a
- *    ramp from an impossible value (the classic "click on release").
- *  - `unlock()` also runs on `visibilitychange` return, for tab-switch.
+ * Unlocking: browsers only let audio start inside a user gesture, and which
+ * events count differs (iOS Safari accepts touchend and click, not
+ * touchstart; Chrome on Android does not count a touch pointerdown). So the
+ * engine listens in the capture phase, before any button's own handler, on
+ * every gesture event, and keeps listening until the context is running.
+ * It also asks iOS to treat the page as media playback, so the silent switch
+ * does not mute the tone.
  */
 const AudioEngine = (() => {
   let ctx = null;
@@ -28,11 +27,11 @@ const AudioEngine = (() => {
         masterGain.gain.value = 0.22;
         masterGain.connect(ctx.destination);
       }
-      if (ctx.state === 'suspended') {
+      if (ctx.state !== 'running') {
         ctx.resume().catch(() => {});
         // iOS sometimes reports "running" a tick later — nudge it.
         setTimeout(() => {
-          if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+          if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
         }, 120);
       }
       return ctx;
@@ -43,8 +42,35 @@ const AudioEngine = (() => {
 
   function unlock() {
     unlocked = true;
-    ensureContext();
+    const ac = ensureContext();
+    if (!ac) return;
+    // A silent one-sample buffer started inside the gesture unlocks iOS.
+    try {
+      const buf = ac.createBuffer(1, 1, 22050);
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      src.connect(ac.destination);
+      src.start(0);
+    } catch {
+      /* ignore */
+    }
   }
+
+  // Play through the silent switch on iOS (Safari 16.4+).
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch {
+    /* ignore */
+  }
+
+  const GESTURES = ['pointerdown', 'touchend', 'mousedown', 'click', 'keydown'];
+  function onGesture() {
+    unlock();
+    if (ctx && ctx.state === 'running') {
+      GESTURES.forEach((ev) => window.removeEventListener(ev, onGesture, true));
+    }
+  }
+  GESTURES.forEach((ev) => window.addEventListener(ev, onGesture, { capture: true, passive: true }));
 
   function startTone(freq = 680) {
     if (!enabled || !unlocked) return;

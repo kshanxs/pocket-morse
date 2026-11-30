@@ -1,28 +1,24 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark" data-design="instrument" data-tint="butter">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Pocket Morse</title>
-  <meta name="theme-color" content="#0e0e10" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23121214'/%3E%3Ccircle cx='5' cy='8' r='2' fill='%2322ff66'/%3E%3Crect x='8.5' y='6.8' width='5' height='2.4' rx='1.2' fill='%23ff4422'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#e7e7e3" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23d6d6d1'/%3E%3Ccircle cx='5' cy='8' r='2' fill='%232fd16b'/%3E%3Crect x='8.5' y='6.8' width='5' height='2.4' rx='1.2' fill='%23ff5a1f'/%3E%3C/svg%3E" />
   <meta name="description" content="A pocket-sized micro-LED Morse code trainer: key letters on a glowing 26-letter binary tree, listen, encode and quiz yourself." />
-  <!-- Apply the saved look before first paint, so it never flashes -->
+  <!-- Apply saved theme & palette before first paint to prevent flash -->
   <script>
     try {
       const d = document.documentElement;
       const t = localStorage.getItem('morse-theme');
-      const g = localStorage.getItem('morse-design');
       if (t === 'dark' || t === 'light') d.dataset.theme = t;
-      if (g === 'instrument' || g === 'synth') d.dataset.design = g;
       if (localStorage.getItem('morse-palette') === 'contrast') d.dataset.palette = 'contrast';
-      const c = localStorage.getItem('morse-tint');
-      if (c) d.dataset.tint = c;
     } catch (_) {}
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@800;900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/src/styles/main.css" />
 </head>
 <body>
@@ -32,15 +28,15 @@
     <defs>
       <pattern id="hex-led-pattern" width="4.4" height="3.81" patternUnits="userSpaceOnUse">
         <rect width="4.4" height="3.81" fill="#000000" />
-        <circle cx="1.1" cy="0.95" r="0.88" fill="#ffffff" />
-        <circle cx="3.3" cy="2.86" r="0.88" fill="#ffffff" />
+        <circle cx="1.1" cy="0.95" r="0.9" fill="#ffffff" />
+        <circle cx="3.3" cy="2.86" r="0.9" fill="#ffffff" />
       </pattern>
       <mask id="hex-led-mask">
         <rect x="-100" y="-100" width="1000" height="900" fill="url(#hex-led-pattern)" />
       </mask>
       <filter id="led-bloom" x="-80%" y="-80%" width="260%" height="260%">
-        <feGaussianBlur stdDeviation="4.5" result="blur1" />
-        <feGaussianBlur stdDeviation="11" result="blur2" />
+        <feGaussianBlur stdDeviation="4" result="blur1" />
+        <feGaussianBlur stdDeviation="10" result="blur2" />
         <feMerge>
           <feMergeNode in="blur2" />
           <feMergeNode in="blur1" />
@@ -50,27 +46,51 @@
         <feGaussianBlur stdDeviation="16" />
       </filter>
       <filter id="agent-bloom" x="-80%" y="-80%" width="260%" height="260%">
-        <feGaussianBlur stdDeviation="1.3" />
+        <feGaussianBlur stdDeviation="1.2" />
       </filter>
     </defs>
   </svg>
 
   <main class="app-shell">
-    <section class="device" data-mode="keyer" aria-label="Morse trainer">
+    <section class="device" data-mode="keyer" aria-label="Pocket Morse trainer">
 
-      <!-- Device top strip (Synth look shows a model name and power lamp here) -->
-      <div class="device-strip" aria-hidden="true">
-        <span class="strip-name">pocket morse</span>
-        <span class="strip-model">cw·1</span>
-        <span class="strip-lamp"></span>
-      </div>
+      <!-- Hardware top nameplate & quick utility controls -->
+      <header class="device-strip">
+        <div class="strip-brand">
+          <span class="strip-lamp" id="stripLamp" aria-hidden="true"></span>
+          <span class="strip-name">POCKET MORSE</span>
+          <span class="strip-model">CW·01</span>
+        </div>
+        <span class="strip-grille" aria-hidden="true"></span>
+        <div class="strip-actions">
+          <button type="button" class="strip-btn" id="btnQuickSound" aria-pressed="true" aria-label="Toggle sound" title="Toggle sound">
+            <svg class="i-sound-on" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M3 7h3l4-3.5v11L6 11H3z" />
+              <path d="M12.5 6.5a3.5 3.5 0 0 1 0 5M14.5 4.5a6.2 6.2 0 0 1 0 9" />
+            </svg>
+            <svg class="i-sound-off" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M3 7h3l4-3.5v11L6 11H3z" />
+              <path d="M12.5 7l3.5 4M16 7l-3.5 4" />
+            </svg>
+          </button>
+          <button type="button" class="strip-btn" id="btnQuickTheme" aria-label="Switch theme" title="Switch light / dark theme">
+            <svg class="i-sun" viewBox="0 0 18 18" aria-hidden="true">
+              <circle cx="9" cy="9" r="3.2" />
+              <path d="M9 2.2v1.6M9 14.2v1.6M2.2 9h1.6M14.2 9h1.6M4.2 4.2l1.1 1.1M12.7 12.7l1.1 1.1M13.8 4.2l-1.1 1.1M5.3 12.7l-1.1 1.1" />
+            </svg>
+            <svg class="i-moon" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M14.2 10.6A5.6 5.6 0 1 1 7.4 3.8a4.5 4.5 0 0 0 6.8 6.8z" />
+            </svg>
+          </button>
+        </div>
+      </header>
 
-      <!-- Readout: a recessed display window on the device -->
+      <!-- Readout: recessed OLED/LCD display window -->
       <div class="window" aria-label="Readout">
         <button type="button" class="agent-face-box" id="agentFaceBox" aria-label="Status face, tap to blink">
           <svg viewBox="0 0 40 30" id="agentSvg" aria-hidden="true">
-            <ellipse id="agentAmbient" cx="20" cy="15" rx="16" ry="10" fill="#22ff66" opacity="0.12" filter="url(#agent-bloom)" />
-            <!-- 13 x 9 dot matrix, drawn by src/agent.js: unlit grid, lit bloom copy, lit crisp pixels -->
+            <ellipse id="agentAmbient" cx="20" cy="15" rx="16" ry="10" fill="#2fd16b" opacity="0.12" filter="url(#agent-bloom)" />
+            <!-- 13 x 9 dot matrix, drawn by src/agent.js -->
             <g id="agentOffLayer"></g>
             <g id="agentBloomLayer" filter="url(#agent-bloom)" opacity="0.8"></g>
             <g id="agentCrispLayer"></g>
@@ -82,11 +102,21 @@
         </div>
 
         <div class="window-actions">
-          <button type="button" class="cap cap-sm" id="btnAddSpace" aria-label="Insert word space" title="Word space">
-            <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 8v3h12V8" /></svg>
+          <button type="button" class="cap cap-sm" id="btnBackspace" aria-label="Delete last character" title="Backspace">
+            <svg viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M7.2 4.5H15v9H7.2L3.2 9z" />
+              <path d="M9.6 7.3l3.2 3.4M12.8 7.3l-3.2 3.4" />
+            </svg>
           </button>
-          <button type="button" class="cap cap-sm" id="btnClearReadout" aria-label="Clear readout" title="Clear">
-            <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M7 4h8v10H7L3 9z" /><path d="M9.5 7.5l3 3M12.5 7.5l-3 3" /></svg>
+          <button type="button" class="cap cap-sm" id="btnAddSpace" aria-label="Insert word space" title="Word space">
+            <svg viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M3.5 8.5v3h11v-3" />
+            </svg>
+          </button>
+          <button type="button" class="cap cap-sm" id="btnClearReadout" aria-label="Clear readout" title="Clear all">
+            <svg viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M4.5 5.5h9M7 5.5V4h4v1.5M5.8 5.5l.6 8.5h5.2l.6-8.5" />
+            </svg>
           </button>
         </div>
 
@@ -98,8 +128,27 @@
         </div>
       </div>
 
+      <!-- Mode slot: all three panels share one grid cell, so the slot is always
+           as tall as the tallest panel and nothing below it moves between modes -->
+      <div class="mode-slot">
+      <!-- Keyer guide -->
+      <section class="mode-panel keyer-guide" id="keyerPanel" aria-label="How to key">
+        <div class="guide-item">
+          <span class="guide-tag">key</span>
+          <span>hold: <span class="c-dot">short = dot</span>, <span class="c-dash">long = dash</span></span>
+        </div>
+        <div class="guide-item hint-keys">
+          <span class="guide-tag">keys</span>
+          <span><kbd>space</kbd> key · <kbd>g</kbd> dash · <kbd>h</kbd> dot · <kbd>⌫</kbd> delete</span>
+        </div>
+        <div class="guide-item">
+          <span class="guide-tag">board</span>
+          <span><span class="hint-keys">click</span><span class="hint-touch">tap</span> any letter to hear it</span>
+        </div>
+      </section>
+
       <!-- Encode panel -->
-      <section class="mode-panel is-hidden" id="encodePanel" aria-label="Encode a message">
+      <section class="mode-panel is-off" id="encodePanel" aria-label="Encode a message" inert>
         <div class="encode-row">
           <input
             type="text"
@@ -107,7 +156,7 @@
             class="encode-input"
             value="HELP"
             maxlength="32"
-            placeholder="Message (A–Z)"
+            placeholder="Type message (A–Z)"
             autocomplete="off"
             autocapitalize="characters"
             spellcheck="false"
@@ -115,7 +164,7 @@
           />
           <button type="button" class="cap cap-primary" id="btnPlayEncode">
             <svg class="i-play" viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4.5v9l7-4.5z" /></svg>
-            <svg class="i-stop" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1" /></svg>
+            <svg class="i-stop" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.5" /></svg>
             <span id="playEncodeLabel">Play</span>
           </button>
         </div>
@@ -128,36 +177,40 @@
           </div>
           <button type="button" class="chip chip-quiet" id="btnCopyMorse" title="Copy the Morse pattern of the message">Copy Morse</button>
         </div>
-        <div class="encode-live-chars" id="encodeLiveChars" aria-hidden="true"></div>
+        <div class="encode-live-wrap">
+          <div class="encode-live-chars" id="encodeLiveChars" aria-hidden="true"></div>
+          <div class="encode-morse-preview" id="encodeMorsePreview" aria-label="Morse code preview"></div>
+        </div>
       </section>
 
       <!-- Quiz panel -->
-      <section class="mode-panel is-hidden" id="quizPanel" aria-label="Quiz">
+      <section class="mode-panel is-off" id="quizPanel" aria-label="Quiz" inert>
         <div class="quiz-row">
-          <div class="quiz-letter-badge" id="quizTargetLetter" aria-live="polite">A</div>
+          <button type="button" class="quiz-letter-badge" id="quizTargetLetter" aria-live="polite" title="Tap to hear target letter">A</button>
           <div class="quiz-meta">
             <div class="quiz-prompt" id="quizPromptText">Key this letter</div>
-            <div class="quiz-hint-text" id="quizHintText">· —</div>
+            <div class="quiz-hint-text" id="quizHintText" aria-label="Morse hint"></div>
           </div>
           <button type="button" class="chip chip-quiet" id="btnSkipQuiz">Skip</button>
         </div>
         <div class="panel-row">
-          <div class="chip-group" id="quizFilter" role="group" aria-label="Letters to practise">
+          <div class="chip-group" id="quizFilter" role="group" aria-label="Letter sets">
             <button type="button" class="chip filter-chip active" data-filter="">All</button>
-            <button type="button" class="chip filter-chip" data-filter="AEIO">Easy</button>
-            <button type="button" class="chip filter-chip" data-filter="TUN">Fast</button>
-            <button type="button" class="chip filter-chip" data-filter="PQXZ">Hard</button>
+            <button type="button" class="chip filter-chip" data-filter="ETAOINSRHD">Top 10</button>
+            <button type="button" class="chip filter-chip" data-filter="ETIANM">Short</button>
+            <button type="button" class="chip filter-chip" data-filter="BCFJLPQVXYZ">Hard</button>
           </div>
           <button type="button" class="chip chip-quiet" id="btnToggleHint" aria-pressed="false">Hide hint</button>
         </div>
-        <p class="quiz-stats">
-          <span>Streak <strong id="quizStreak">0</strong></span>
-          <span>Best <strong id="quizBest">0</strong></span>
-          <span>Accuracy <strong id="quizAccuracy">–</strong></span>
-        </p>
+        <div class="quiz-stats">
+          <span class="stat-item"><span class="stat-label">Streak</span> <strong id="quizStreak">0</strong></span>
+          <span class="stat-item"><span class="stat-label">Best</span> <strong id="quizBest">0</strong></span>
+          <span class="stat-item"><span class="stat-label">Accuracy</span> <strong id="quizAccuracy">–</strong></span>
+        </div>
       </section>
+      </div>
 
-      <!-- The LED board, in its own display window -->
+      <!-- The LED board, in its own recessed display window -->
       <div class="display">
         <svg
           id="pcbSvg"
@@ -172,9 +225,9 @@
           <g id="pcbActiveTracesBloom" filter="url(#led-bloom)"></g>
           <g id="pcbActiveTracesCrisp" mask="url(#hex-led-mask)"></g>
           <g id="pcbBaseNodesLayer"></g>
-          <g id="pcbTargetLayer" aria-hidden="true"></g>
           <g id="pcbNodesBloomLayer" filter="url(#led-bloom)"></g>
           <g id="pcbNodesCrispLayer" mask="url(#hex-led-mask)"></g>
+          <g id="pcbTargetLayer" aria-hidden="true"></g>
           <g id="pcbHitLayer"></g>
         </svg>
       </div>
@@ -184,7 +237,10 @@
         <div class="keyer-row">
           <button type="button" class="cap paddle-btn dash-paddle" id="btnDashPaddle" aria-label="Dash">
             <span class="paddle-glyph dash-glyph" aria-hidden="true"></span>
-            <span class="cap-label">Dash</span>
+            <span class="cap-label-row">
+              <span class="cap-label">Dash</span>
+              <kbd class="key-kbd" aria-hidden="true">G</kbd>
+            </span>
           </button>
           <button
             type="button"
@@ -192,32 +248,30 @@
             id="thumbKeyerBtn"
             aria-label="Key: hold briefly for a dot, longer for a dash"
           >
-            <span class="thumb-switch-led" aria-hidden="true"></span>
-            <span class="cap-label">KEY</span>
+            <span class="thumb-switch-track" aria-hidden="true">
+              <span class="thumb-switch-fill" id="keyHoldFill"></span>
+              <span class="thumb-switch-tick"></span>
+            </span>
+            <span class="cap-label-row">
+              <span class="cap-label">KEY</span>
+              <kbd class="key-kbd" aria-hidden="true">Space</kbd>
+            </span>
           </button>
           <button type="button" class="cap paddle-btn dot-paddle" id="btnDotPaddle" aria-label="Dot">
             <span class="paddle-glyph dot-glyph" aria-hidden="true"></span>
-            <span class="cap-label">Dot</span>
+            <span class="cap-label-row">
+              <span class="cap-label">Dot</span>
+              <kbd class="key-kbd" aria-hidden="true">H</kbd>
+            </span>
           </button>
         </div>
-        <p class="keyer-hint">
-          <span class="hint-keys">Hold <kbd>Space</kbd> or KEY: short for <span class="c-dot">dot</span>, long for <span class="c-dash">dash</span>. Dash <kbd>G</kbd>, dot <kbd>H</kbd>. Click a letter to hear it</span>
-          <span class="hint-touch">Hold KEY: short for <span class="c-dot">dot</span>, long for <span class="c-dash">dash</span>. Tap a letter to hear it</span>
-        </p>
       </div>
     </section>
   </main>
 
-  <!-- Bottom toolbar: modes and settings -->
+  <!-- Bottom dock: modes and settings -->
   <nav class="floating-toolbar" aria-label="Trainer controls">
     <div class="settings-sheet" id="settingsSheet" hidden>
-      <div class="sheet-row">
-        <span class="sheet-label" id="lblLook">Look</span>
-        <div class="seg" role="group" aria-labelledby="lblLook">
-          <button type="button" data-design-opt="instrument">Instrument</button>
-          <button type="button" data-design-opt="synth">Synth</button>
-        </div>
-      </div>
       <div class="sheet-row">
         <span class="sheet-label" id="lblTheme">Theme</span>
         <div class="seg" role="group" aria-labelledby="lblTheme">
@@ -225,20 +279,11 @@
           <button type="button" data-theme-opt="light">Light</button>
         </div>
       </div>
-      <div class="sheet-row tint-row" id="tintRow">
-        <span class="sheet-label" id="lblTint">Colour</span>
-        <div class="swatches" role="group" aria-labelledby="lblTint">
-          <button type="button" class="swatch" data-tint-opt="paper" style="--sw-h: 90; --sw-k: 0.15" aria-label="Paper" title="Paper"></button>
-          <button type="button" class="swatch" data-tint-opt="butter" style="--sw-h: 95; --sw-k: 1.1" aria-label="Butter" title="Butter"></button>
-          <button type="button" class="swatch" data-tint-opt="apricot" style="--sw-h: 62; --sw-k: 1" aria-label="Apricot" title="Apricot"></button>
-          <button type="button" class="swatch" data-tint-opt="rose" style="--sw-h: 12; --sw-k: 1" aria-label="Rose" title="Rose"></button>
-          <button type="button" class="swatch" data-tint-opt="sky" style="--sw-h: 235; --sw-k: 1" aria-label="Sky" title="Sky"></button>
-          <button type="button" class="swatch" data-tint-opt="mint" style="--sw-h: 165; --sw-k: 1" aria-label="Mint" title="Mint"></button>
-          <button type="button" class="swatch" data-tint-opt="lilac" style="--sw-h: 300; --sw-k: 1" aria-label="Lilac" title="Lilac"></button>
-        </div>
-      </div>
       <div class="sheet-row">
-        <label class="sheet-label" for="wpmSlider">Speed</label>
+        <label class="sheet-label" for="wpmSlider">
+          Speed
+          <span class="sheet-sub" id="wpmTimingMeta">dash 189 ms</span>
+        </label>
         <div class="wpm-control">
           <input type="range" id="wpmSlider" class="wpm-slider" min="8" max="26" step="1" value="14" />
           <span class="wpm-label" id="wpmValue">14 wpm</span>
@@ -246,7 +291,7 @@
       </div>
       <div class="sheet-switches">
         <button type="button" class="switch" id="toggleSound" aria-pressed="true">Sound</button>
-        <button type="button" class="switch" id="toggleGlow" aria-pressed="true">Glow</button>
+        <button type="button" class="switch" id="toggleGlow" aria-pressed="true">LED glow</button>
         <button type="button" class="switch" id="toggleHexMask" aria-pressed="true">LED grid</button>
         <button type="button" class="switch" id="btnPalette" aria-pressed="false">Colour-blind safe</button>
       </div>
@@ -254,12 +299,12 @@
 
     <div class="toolbar-main">
       <div class="mode-switcher" role="tablist" aria-label="Mode">
-        <button type="button" class="mode-btn active" data-mode="keyer" role="tab" aria-selected="true"><span class="mode-num" aria-hidden="true">1</span>Keyer</button>
-        <button type="button" class="mode-btn" data-mode="encode" role="tab" aria-selected="false"><span class="mode-num" aria-hidden="true">2</span>Encode</button>
-        <button type="button" class="mode-btn" data-mode="quiz" role="tab" aria-selected="false"><span class="mode-num" aria-hidden="true">3</span>Quiz</button>
+        <button type="button" class="mode-btn active" data-mode="keyer" role="tab" aria-selected="true">Keyer</button>
+        <button type="button" class="mode-btn" data-mode="encode" role="tab" aria-selected="false">Encode</button>
+        <button type="button" class="mode-btn" data-mode="quiz" role="tab" aria-selected="false">Quiz</button>
       </div>
       <button type="button" class="settings-btn" id="btnSettings" aria-expanded="false" aria-controls="settingsSheet" aria-label="Settings">
-        <span><span id="settingsWpm">14</span> <small>wpm</small></span>
+        <span class="settings-wpm-wrap"><span id="settingsWpm">14</span> <small>wpm</small></span>
         <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 8h2M7 8h7M2 12h9" /><circle cx="10.5" cy="4" r="1.5" /><circle cx="5.5" cy="8" r="1.5" /><circle cx="12.5" cy="12" r="1.5" /></svg>
       </button>
     </div>

@@ -150,7 +150,7 @@ export function buildPcbSvg(L, onInspectNode) {
 
   // Root + 26 letters
   for (const node of [L.root, ...L.nodes]) {
-    const color = node.type === 'root' ? COLORS.rootGold : node.type === 'dot' ? COLORS.dot : COLORS.dash;
+    const color = node.type === 'root' ? COLORS.rootAccent : node.type === 'dot' ? COLORS.dot : COLORS.dash;
     const at = { transform: `translate(${node.x}, ${node.y})` };
 
     const ambientCircle = el('circle', { cx: node.x, cy: node.y, r: node.type === 'root' ? 24 : 20, fill: color, opacity: 0 });
@@ -229,6 +229,42 @@ export function setTarget(id) {
   drawTarget();
 }
 
+function makeTargetFrame(node, attrs = {}) {
+  if (node.type === 'dot') {
+    return el('circle', { cx: 0, cy: 0, r: 13, fill: 'none', ...attrs });
+  }
+  if (node.orient === 'v') {
+    return el('rect', { x: -9.5, y: -16, width: 19, height: 32, rx: 9.5, fill: 'none', ...attrs });
+  }
+  return el('rect', { x: -16, y: -9.5, width: 32, height: 19, rx: 9.5, fill: 'none', ...attrs });
+}
+
+function labelSideOf(node) {
+  if (Math.abs(node.lx) > Math.abs(node.ly)) return node.lx > 0 ? 'right' : 'left';
+  return node.ly > 0 ? 'down' : 'up';
+}
+
+function makeTargetTicksPath(node, skipSide) {
+  const segs = [];
+  if (node.type === 'dot') {
+    if (skipSide !== 'up') segs.push('M 0 -15 V -18');
+    if (skipSide !== 'down') segs.push('M 0 15 V 18');
+    if (skipSide !== 'left') segs.push('M -15 0 H -18');
+    if (skipSide !== 'right') segs.push('M 15 0 H 18');
+  } else if (node.orient === 'v') {
+    if (skipSide !== 'up') segs.push('M 0 -18 V -21');
+    if (skipSide !== 'down') segs.push('M 0 18 V 21');
+    if (skipSide !== 'left') segs.push('M -11.5 0 H -14.5');
+    if (skipSide !== 'right') segs.push('M 11.5 0 H 14.5');
+  } else {
+    if (skipSide !== 'up') segs.push('M 0 -11.5 V -14.5');
+    if (skipSide !== 'down') segs.push('M 0 11.5 V 14.5');
+    if (skipSide !== 'left') segs.push('M -18 0 H -21');
+    if (skipSide !== 'right') segs.push('M 18 0 H 21');
+  }
+  return segs.join(' ');
+}
+
 function drawTarget() {
   const layer = $('pcbTargetLayer');
   if (!layer) return;
@@ -236,20 +272,51 @@ function drawTarget() {
   for (const p of Object.values(nodePhys)) p.labelEl?.classList.remove('is-target');
   const node = targetId && current?.byId[targetId];
   if (!node) return;
-  // The target lights up as its own LED (dot or dash shape) in the target
-  // colour: a bloom copy (dark) or a soft halo (light), and the LED itself
-  // under the hex dot grid, like every other lit letter.
-  const at = `translate(${node.x}, ${node.y})`;
-  const g = el('g', { class: 'pcb-target' });
-  const bloom = el('g', { class: 'pcb-target-bloom', filter: 'url(#led-bloom)', transform: at });
-  bloom.appendChild(makeNodeShape(node, {}));
-  const halo = el('g', { class: 'pcb-target-halo', transform: `${at} scale(1.7)` });
-  halo.appendChild(makeNodeShape(node, {}));
-  const led = el('g', { class: 'pcb-target-led', mask: 'url(#hex-led-mask)' });
-  const ledShape = el('g', { transform: at });
-  ledShape.appendChild(makeNodeShape(node, { 'stroke-width': 1.5 }));
-  led.appendChild(ledShape);
-  g.append(halo, bloom, led);
+
+  const side = labelSideOf(node);
+  // Nudge the badge slightly outward from the pad so it clears the reticle ring cleanly
+  const nudge = 3.5;
+  const bx = node.lx + (side === 'right' ? nudge : side === 'left' ? -nudge : 0);
+  const by = node.ly + (side === 'down' ? nudge : side === 'up' ? -nudge : 0);
+
+  // Non-filling precision beacon reticle: frames the pad cleanly without
+  // colouring its interior so active dot/dash LEDs illuminate cleanly inside.
+  const g = el('g', { class: 'pcb-target', transform: `translate(${node.x}, ${node.y})` });
+
+  // Soft expanding radar wave (GPU transform + opacity around local origin 0,0)
+  const pulse = el('g', { class: 'pcb-target-pulse' });
+  pulse.appendChild(makeTargetFrame(node, { class: 'pcb-target-wave', 'stroke-width': 1.5 }));
+
+  // Crisp inner targeting ring + cardinal instrument ticks (omitting the badge side)
+  const ring = makeTargetFrame(node, { class: 'pcb-target-ring', 'stroke-width': 1.8 });
+  const ticks = el('path', {
+    class: 'pcb-target-ticks',
+    d: makeTargetTicksPath(node, side),
+    fill: 'none',
+    'stroke-width': 1.6,
+    'stroke-linecap': 'round'
+  });
+
+  // High-contrast letter callout pill placed cleanly beside the reticle
+  const badge = el('g', { class: 'pcb-target-badge', transform: `translate(${bx}, ${by})` });
+  badge.appendChild(el('rect', { class: 'pcb-target-pill', x: -8.5, y: -8, width: 17, height: 16, rx: 4.5 }));
+  badge.appendChild(
+    el(
+      'text',
+      {
+        class: 'pcb-target-pill-text',
+        x: 0,
+        y: 0.5,
+        'text-anchor': 'middle',
+        'dominant-baseline': 'central',
+        'font-size': 11.5,
+        ...MONO
+      },
+      node.id
+    )
+  );
+
+  g.append(pulse, ring, ticks, badge);
   layer.appendChild(g);
   nodePhys[node.id]?.labelEl?.classList.add('is-target');
 }

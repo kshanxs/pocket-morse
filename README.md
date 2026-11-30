@@ -23,36 +23,26 @@ bun run preview      # serve dist/
 
 ## Looks
 
-Two looks, each with a dark and a light theme, chosen in the settings sheet
-(the speed button in the toolbar) and saved per browser:
+A pocket synth-style instrument: a bead-blasted aluminium body (light theme,
+the default) or anodised graphite (dark), with true-black OLED screens in both
+themes. Keys are flat and matte: dark pads for dash and dot, one signal-orange
+KEY (and Play), light keys for chips and the numbered mode keys, each with an
+indicator LED. Labels are lowercase mono print; the decoded text uses Doto, a
+dot-matrix face.
 
-- **Instrument**: one plain handheld, black in the dark theme and white in
-  the light one. Colour only comes from light: the LEDs, the KEY lamp and the
-  dot and dash shapes.
-- **Synth**: an anodised (dark) or aluminium (light) body with colour-coded
-  keys: a yellow KEY and Play, paddles with coloured dot and dash marks,
-  numbered mode keys and lowercase mono labels.
-
-The light theme is light all the way through, displays and LED board
-included; the LEDs use deeper colours there so they read on a pale surface.
-It comes in seven tints (Paper, Butter, Apricot, Rose, Sky, Mint, Lilac;
-Butter by default), picked with the colour swatches in the settings sheet.
-Each tint is one OKLCH hue applied to every surface at the same lightness
-steps, so contrast is the same in all of them. Each tint also has a deeper
-accent hue for the KEY (Synth), Play, selected mode, chips and switches, as in
-Material 3's tone roles; the board lines are tinted ink, and lit LEDs use
-mid-tone colours that stay at least 3:1 on every tint.
-
-Both are pure CSS: `html[data-design]` x `html[data-theme]` select a token set
-at the top of `src/styles/main.css`. The decoded text uses Doto, a dot-matrix
-face; the interface uses Inter and JetBrains Mono.
+The LEDs only light on the black screens, so they use the same colours in both
+themes: green dots and orange dashes, or blue and amber with the colour-blind
+safe palette. Theme and palette are chosen in the settings sheet (the wpm
+button in the dock) and saved per browser. All of it is CSS tokens at the top
+of `src/styles/main.css` (`html[data-theme]` x `html[data-palette]`), kept in
+step with `PALETTES` in `src/tree-data.js`.
 
 ## Structure
 
 ```
 index.html            markup + SVG defs (hex LED mask, bloom filters)
 vite.config.ts        Vite+ config (dev, build, test, lint)
-src/styles/main.css   design tokens (2 looks x 2 themes), device, keycaps,
+src/styles/main.css   design tokens (2 themes x 2 LED palettes), device, keycaps,
                       toolbar, settings sheet, responsive + reduced-motion rules
 src/tree-data.js      the 26 letters as a tree (data only), palettes, lookups
 src/layout.js         where each letter sits: one grid, one direction rule,
