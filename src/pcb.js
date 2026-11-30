@@ -16,6 +16,7 @@ export const tracePhys = {};
 
 let current = null;
 let hovered = null;
+let targetId = null; // quiz target letter, kept across board rebuilds
 
 const $ = (id) => document.getElementById(id);
 
@@ -120,6 +121,7 @@ export function buildPcbSvg(L, onInspectNode) {
     decor: $('pcbDecor'),
     ambient: $('pcbAmbientLayer'),
     baseTraces: $('pcbBaseTracesLayer'),
+    target: $('pcbTargetLayer'),
     tracesBloom: $('pcbActiveTracesBloom'),
     tracesCrisp: $('pcbActiveTracesCrisp'),
     baseNodes: $('pcbBaseNodesLayer'),
@@ -215,6 +217,28 @@ export function buildPcbSvg(L, onInspectNode) {
       layers.hit.appendChild(hit);
     }
   }
+  drawTarget();
+}
+
+/**
+ * Mark the quiz target letter with a glowing ring (null clears it). It lives
+ * in its own layer, so path lighting and previews never clear it.
+ */
+export function setTarget(id) {
+  targetId = id || null;
+  drawTarget();
+}
+
+function drawTarget() {
+  const layer = $('pcbTargetLayer');
+  if (!layer) return;
+  clear(layer);
+  const node = targetId && current?.byId[targetId];
+  if (!node) return;
+  const g = el('g', { class: 'pcb-target', transform: `translate(${node.x}, ${node.y})` });
+  g.appendChild(el('circle', { class: 'pcb-target-halo', r: 20 }));
+  g.appendChild(el('circle', { class: 'pcb-target-ring', r: 16, fill: 'none', 'stroke-width': 2.5 }));
+  layer.appendChild(g);
 }
 
 function setHover(node) {

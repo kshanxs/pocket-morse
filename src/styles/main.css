@@ -117,6 +117,20 @@ html {
   --pcb-legend: #8e8c86;
   --pcb-screw: rgba(236, 233, 224, 0.2);
   --pcb-slot: #050506;
+  --target: #f5b83d;
+}
+
+html[data-theme='light'] {
+  --target: #b17000;
+}
+
+/* Colour-blind palette: amber is the dash colour there, so the target is a neutral ring */
+html[data-palette='contrast'] {
+  --target: #f1f5f9;
+}
+
+html[data-theme='light'][data-palette='contrast'] {
+  --target: #2a2d3a;
 }
 
 html[data-theme='light'] {
@@ -980,6 +994,32 @@ html[data-design='synth'] .device-strip {
   color: var(--pcb-root);
 }
 
+/* Quiz target: a glowing ring around the letter to key */
+.pcb-target-halo {
+  fill: var(--target);
+  opacity: 0.35;
+  filter: url(#agent-bloom);
+}
+
+.pcb-target-ring {
+  stroke: var(--target);
+  animation: targetPulse 1.6s var(--ease) infinite alternate;
+}
+
+@keyframes targetPulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
+html[data-theme='light'] .pcb-target-halo {
+  filter: none;
+  opacity: 0.22;
+}
+
 .node-hit:focus {
   outline: none;
 }
@@ -1626,7 +1666,8 @@ html[data-design='synth'] .mode-num {
   .mode-panel,
   .settings-sheet,
   .sym-chip.fresh,
-  .quiz-letter-badge.pop {
+  .quiz-letter-badge.pop,
+  .pcb-target-ring {
     animation: none;
   }
 

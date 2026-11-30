@@ -82,7 +82,8 @@ src/main.js           app state, keyer logic, encode + quiz modes,
 Modes (bottom toolbar): **Keyer** (free practice), **Encode** (type a message,
 play it as CW with live tree lighting, copy its Morse pattern), **Quiz**
 (key the letter shown, with or without its hint, streak and accuracy,
-letter sets to practise).
+letter sets to practise; while the hint is shown, the target letter glows on
+the board).
 
 The settings sheet holds the look, theme, speed, sound, glow, LED grid and
 colour-blind safe colours. The speed slider scales every timing: the dash threshold, the letter

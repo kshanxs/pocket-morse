@@ -16,7 +16,7 @@ import {
 } from './tree-data.js';
 import { computeLayout } from './layout.js';
 import { AudioEngine } from './audio.js';
-import { buildPcbSvg, getLayout, initPcbInteractions, nodePhys, tracePhys } from './pcb.js';
+import { buildPcbSvg, getLayout, initPcbInteractions, nodePhys, setTarget, tracePhys } from './pcb.js';
 import {
   clearTreeHighlights,
   clearPreview,
@@ -581,6 +581,9 @@ function updateQuizUI(promptMsg, tone = '') {
   btnToggleHint.setAttribute('aria-pressed', String(state.quizBlind));
   elQuizStreak.textContent = String(state.quizStreak);
   elQuizBest.textContent = String(state.quizBest);
+  // Glow the target letter on the board, unless the hint is hidden
+  // (its position would give the code away)
+  setTarget(state.mode === 'quiz' && !state.quizBlind ? state.quizTarget : null);
   elQuizAcc.textContent =
     state.quizTotal === 0 ? '–' : `${Math.round((state.quizCorrect / state.quizTotal) * 100)}%`;
 }
@@ -662,6 +665,7 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
     encodePanel.classList.toggle('is-hidden', mode !== 'encode');
     quizPanel.classList.toggle('is-hidden', mode !== 'quiz');
 
+    if (mode !== 'quiz') setTarget(null);
     if (mode === 'encode') {
       renderEncodeChars(encodeInput.value, -1);
     } else if (mode === 'quiz') {
