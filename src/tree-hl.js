@@ -116,7 +116,8 @@ export function shimmerCommitPath(code, isIdle = () => true) {
 
   for (let k = 0; k < valid.length; k++) {
     const nodeId = NODE_BY_CODE[valid.slice(0, k + 1)].id;
-    setTimeout(() => popNodeSpring(nodeId, 1.15), k * 48);
+    // Skip the pop once the next letter has started, so it never lights the old path.
+    setTimeout(() => isIdle() && popNodeSpring(nodeId, 1.15), k * 48);
   }
 
   setTimeout(() => {

@@ -67,7 +67,8 @@ const state = {
   isKeyDown: false,
   keyDownAt: 0,
   pendingSym: '.',
-  lastInputAt: 0,
+  lastInputAt: 0, // when the last symbol ended (the letter gap counts from here)
+  codeGaps: [], // pause before each symbol of currentCode, in ms
   letterGapActive: false,
 
   // Encode playback state
@@ -124,7 +125,7 @@ function txOff() {
 }
 
 function isIdle() {
-  return !state.currentCode && !state.isPlayingEncode;
+  return !state.currentCode && !state.isPlayingEncode && !state.isKeyDown;
 }
 
 function sleep(ms) {
@@ -211,28 +212,57 @@ function renderActiveMorsePills() {
 /* =======================================================================
    3. KEYER INPUT LOGIC (THUMB BUTTON, SPACEBAR, & PADDLES)
    ======================================================================= */
-function inputSymbol(sym) {
+// Where to split a run of symbols that was keyed with no letter gap. Morse
+// needs a pause between letters; when someone keys the next letter too soon
+// the symbols join into a code that is not a letter (S then O gives ...---).
+// Split at the longest pause where both halves still make sense, so that
+// becomes S + O instead of being thrown away.
+function splitAtPause(code, gaps) {
+  let best = null;
+  for (let i = 1; i < code.length; i++) {
+    const head = code.slice(0, i);
+    const tail = code.slice(i);
+    if (!NODE_BY_CODE[head] || !NODE_BY_CODE[tail]) continue;
+    if (!best || (gaps[i] || 0) > best.pause) best = { head, tail, pause: gaps[i] || 0, at: i };
+  }
+  return best;
+}
+
+// One dot or dash. `startedAt` is when it began (key press), `endedAt` when it
+// finished sounding (key release, or the end of a paddle's tone).
+function inputSymbol(sym, startedAt = performance.now(), endedAt = startedAt) {
   if (state.isPlayingEncode) stopEncodePlayback();
   state.inspectLabel = '';
   state.inspectRunId++;
 
-  const nextCode = state.currentCode + sym;
-  const matchedNode = NODE_BY_CODE[nextCode];
+  const gaps = state.codeGaps.slice(0, state.currentCode.length);
+  gaps.push(state.currentCode ? Math.max(0, startedAt - state.lastInputAt) : 0);
+  let nextCode = state.currentCode + sym;
 
-  if (!matchedNode || nextCode.length > 4) {
-    state.currentCode = '';
-    resetGap();
-    clearTreeHighlights();
-    setAgentState('STUCK');
-    AudioEngine.playChime(false);
-    buzz(FEEL.error);
-    renderReadout();
-    renderActiveMorsePills();
-    return;
+  if (!NODE_BY_CODE[nextCode] || nextCode.length > 4) {
+    const split = splitAtPause(nextCode, gaps);
+    if (!split) {
+      state.currentCode = '';
+      state.codeGaps = [];
+      resetGap();
+      clearTreeHighlights();
+      setAgentState('STUCK');
+      AudioEngine.playChime(false);
+      buzz(FEEL.error);
+      renderReadout();
+      renderActiveMorsePills();
+      return;
+    }
+    // Commit the first letter, carry on with the rest.
+    state.currentCode = split.head;
+    commitCurrentLetter();
+    nextCode = split.tail;
+    gaps.splice(0, split.at + 1, 0); // the tail's first symbol starts its own letter
   }
 
   state.currentCode = nextCode;
-  state.lastInputAt = performance.now();
+  state.codeGaps = gaps;
+  state.lastInputAt = endedAt;
   state.letterGapActive = true;
 
   highlightPathForCode(state.currentCode, true);
@@ -324,11 +354,16 @@ function handleKeyerUp() {
 
   const { dashThreshold } = getTimings();
   const sym = heldMs >= dashThreshold ? '-' : '.';
-  inputSymbol(sym);
+  inputSymbol(sym, state.keyDownAt, state.keyDownAt + heldMs);
 }
 
+// The pointer holding the KEY. With two thumbs the next press can land before
+// the last one lifts: the earlier press ends there, so no symbol is lost.
+let keyPointer = null;
 thumbBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  if (state.isKeyDown && keyPointer !== null && keyPointer !== e.pointerId) handleKeyerUp();
+  keyPointer = e.pointerId;
   try {
     thumbBtn.setPointerCapture(e.pointerId);
   } catch {
@@ -336,11 +371,16 @@ thumbBtn.addEventListener('pointerdown', (e) => {
   }
   handleKeyerDown();
 });
+function onKeyPointerEnd(e) {
+  if (e.pointerId !== keyPointer) return;
+  keyPointer = null;
+  handleKeyerUp();
+}
 thumbBtn.addEventListener('pointerup', (e) => {
   e.preventDefault();
-  handleKeyerUp();
+  onKeyPointerEnd(e);
 });
-thumbBtn.addEventListener('pointercancel', () => handleKeyerUp());
+thumbBtn.addEventListener('pointercancel', onKeyPointerEnd);
 
 // Zero-latency paddles (pointerdown + keyboard activation)
 const btnDotPaddle = document.getElementById('btnDotPaddle');
@@ -357,7 +397,8 @@ function tapPaddle(sym, btnEl) {
   AudioEngine.playBeep(sym === '.' ? playDot : playDash, 680);
   txOn(sym, sym === '.' ? playDot : playDash);
   feelSymbol(sym, sym === '.' ? playDot : playDash);
-  inputSymbol(sym);
+  const now = performance.now();
+  inputSymbol(sym, now, now + (sym === '.' ? playDot : playDash));
 }
 
 function bindPaddle(btnEl, sym) {
@@ -1482,7 +1523,7 @@ function animate(now) {
   if (state.letterGapActive && state.currentCode && !state.isKeyDown) {
     const elapsed = now - state.lastInputAt;
     const { letterGap } = getTimings();
-    const ratio = Math.min(1, elapsed / letterGap);
+    const ratio = Math.min(1, Math.max(0, elapsed) / letterGap);
     elGapFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
     if (elapsed >= letterGap) {
       commitCurrentLetter();

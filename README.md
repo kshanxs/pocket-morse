@@ -86,6 +86,11 @@ tree is turned on its side (dashes up, dots down). Every letter starts again at
 the root, so keying a word is simply one path per letter, wherever each letter
 sits.
 
+If you start the next letter before the pause, the symbols run together (S
+then O keyed with no gap is `...---`). When that makes a code that is not a
+letter, Pocket Morse splits it at your longest pause, so you still get S and O
+rather than losing what you keyed.
+
 Letters with no further branch (such as H, O or Q) are dead ends: the readout
 shows `end`, because one more symbol cannot make a letter.
 
