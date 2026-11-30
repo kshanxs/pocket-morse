@@ -1,7 +1,7 @@
 # Pocket Morse
 
 A single-page "pocket hardware" Morse code trainer: a glowing 26-letter binary
-tree rendered as a micro-LED PCB, a spring-physics agent face, a Web Audio CW
+tree rendered as a micro-LED PCB, a dot-matrix LED agent face, a Web Audio CW
 sidetone, and keyer / encode / quiz modes.
 
 Built with [Vite+](https://viteplus.dev) (the `vp` command) and [bun](https://bun.sh).
@@ -63,7 +63,8 @@ src/motion.js         reduced-motion check used by the springs and particles
 src/pcb.js            draws the board from a layout; taps go to the nearest letter
 src/tree-hl.js        path highlighting, next-letter preview, commit shimmer
 src/audio.js          click-free Web Audio CW sidetone, chimes, iOS unlock
-src/agent.js          the micro-LED agent face (squash & stretch states)
+src/agent.js          the agent face: a 13x9 dot-matrix LED display (idle,
+                      keying, decoded and error expressions, blinks)
 src/fx.js             particle burst on successful decode
 src/main.js           app state, keyer logic, encode + quiz modes,
                       settings, the single rAF physics loop
@@ -83,7 +84,7 @@ Modes (bottom toolbar): **Keyer** (free practice), **Encode** (type a message,
 play it as CW with live tree lighting, copy its Morse pattern), **Quiz**
 (key the letter shown, with or without its hint, streak and accuracy,
 letter sets to practise; while the hint is shown, the target letter glows on
-the board).
+the board as a gold LED).
 
 The settings sheet holds the look, theme, speed, sound, glow, LED grid and
 colour-blind safe colours. The speed slider scales every timing: the dash threshold, the letter

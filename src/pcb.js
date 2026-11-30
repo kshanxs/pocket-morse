@@ -233,12 +233,25 @@ function drawTarget() {
   const layer = $('pcbTargetLayer');
   if (!layer) return;
   clear(layer);
+  for (const p of Object.values(nodePhys)) p.labelEl?.classList.remove('is-target');
   const node = targetId && current?.byId[targetId];
   if (!node) return;
-  const g = el('g', { class: 'pcb-target', transform: `translate(${node.x}, ${node.y})` });
-  g.appendChild(el('circle', { class: 'pcb-target-halo', r: 20 }));
-  g.appendChild(el('circle', { class: 'pcb-target-ring', r: 16, fill: 'none', 'stroke-width': 2.5 }));
+  // The target lights up as its own LED (dot or dash shape) in the target
+  // colour: a bloom copy (dark) or a soft halo (light), and the LED itself
+  // under the hex dot grid, like every other lit letter.
+  const at = `translate(${node.x}, ${node.y})`;
+  const g = el('g', { class: 'pcb-target' });
+  const bloom = el('g', { class: 'pcb-target-bloom', filter: 'url(#led-bloom)', transform: at });
+  bloom.appendChild(makeNodeShape(node, {}));
+  const halo = el('g', { class: 'pcb-target-halo', transform: `${at} scale(1.7)` });
+  halo.appendChild(makeNodeShape(node, {}));
+  const led = el('g', { class: 'pcb-target-led', mask: 'url(#hex-led-mask)' });
+  const ledShape = el('g', { transform: at });
+  ledShape.appendChild(makeNodeShape(node, { 'stroke-width': 1.5 }));
+  led.appendChild(ledShape);
+  g.append(halo, bloom, led);
   layer.appendChild(g);
+  nodePhys[node.id]?.labelEl?.classList.add('is-target');
 }
 
 function setHover(node) {

@@ -118,19 +118,23 @@ html {
   --pcb-screw: rgba(236, 233, 224, 0.2);
   --pcb-slot: #050506;
   --target: #f5b83d;
+  --target-ink: #f5b83d;
 }
 
 html[data-theme='light'] {
-  --target: #b17000;
+  --target: #c98a00;
+  --target-ink: #7a4f00;
 }
 
 /* Colour-blind palette: amber is the dash colour there, so the target is a neutral ring */
 html[data-palette='contrast'] {
   --target: #f1f5f9;
+  --target-ink: #f1f5f9;
 }
 
 html[data-theme='light'][data-palette='contrast'] {
   --target: #2a2d3a;
+  --target-ink: #2a2d3a;
 }
 
 html[data-theme='light'] {
@@ -468,7 +472,7 @@ html[data-design='synth'] .device-strip {
   border-radius: var(--r-well);
   padding: 12px;
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
   grid-template-rows: auto auto;
   column-gap: 12px;
   row-gap: 8px;
@@ -481,7 +485,7 @@ html[data-design='synth'] .device-strip {
 .agent-face-box {
   grid-row: 1 / span 2;
   align-self: start;
-  width: 44px;
+  width: 56px;
   height: 44px;
   border: 0;
   padding: 0;
@@ -494,9 +498,18 @@ html[data-design='synth'] .device-strip {
 }
 
 .agent-face-box svg {
-  width: 40px;
-  height: 30px;
+  width: 52px;
+  height: 39px;
   display: block;
+}
+
+/* Unlit matrix pixels stay faintly visible, like a real LED matrix */
+.agent-px-off {
+  fill: var(--agent-off, rgba(236, 233, 224, 0.08));
+}
+
+html[data-theme='light'] .agent-px-off {
+  fill: color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 .tape-wrap {
@@ -994,30 +1007,52 @@ html[data-design='synth'] .device-strip {
   color: var(--pcb-root);
 }
 
-/* Quiz target: a glowing ring around the letter to key */
-.pcb-target-halo {
+/* Quiz target: the letter to key glows as a gold LED and breathes slowly */
+.pcb-target {
+  animation: targetBreathe 1.8s ease-in-out infinite alternate;
+}
+
+.pcb-target-led,
+.pcb-target-bloom {
   fill: var(--target);
-  opacity: 0.35;
-  filter: url(#agent-bloom);
-}
-
-.pcb-target-ring {
   stroke: var(--target);
-  animation: targetPulse 1.6s var(--ease) infinite alternate;
 }
 
-@keyframes targetPulse {
+.pcb-target-bloom {
+  opacity: 0.75;
+}
+
+.pcb-target-halo {
+  display: none;
+  fill: var(--target);
+}
+
+.pcb-label.is-target {
+  fill: var(--target-ink);
+  font-weight: 700;
+}
+
+@keyframes targetBreathe {
   from {
     opacity: 1;
   }
   to {
-    opacity: 0.45;
+    opacity: 0.55;
   }
 }
 
+/* Light: a solid lamp with a soft same-shape halo instead of a blur */
+html[data-theme='light'] .pcb-target-bloom {
+  display: none;
+}
+
 html[data-theme='light'] .pcb-target-halo {
-  filter: none;
-  opacity: 0.22;
+  display: inline;
+  opacity: 0.2;
+}
+
+html[data-theme='light'] .pcb-target-led {
+  mask: none;
 }
 
 .node-hit:focus {
@@ -1667,7 +1702,7 @@ html[data-design='synth'] .mode-num {
   .settings-sheet,
   .sym-chip.fresh,
   .quiz-letter-badge.pop,
-  .pcb-target-ring {
+  .pcb-target {
     animation: none;
   }
 

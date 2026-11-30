@@ -29,7 +29,7 @@ import {
   agent,
   setAgentState,
   triggerAgentBlink,
-  renderAgentEyesGeometry
+  renderAgent
 } from './agent.js';
 import { spawnBurst } from './fx.js';
 
@@ -683,11 +683,9 @@ toggleHexMask.addEventListener('click', () => {
   toggleHexMask.setAttribute('aria-pressed', String(state.hexMaskOn));
 
   const pcbMaskVal = state.hexMaskOn ? 'url(#hex-led-mask)' : 'none';
-  const agentMaskVal = state.hexMaskOn ? 'url(#hex-agent-mask)' : 'none';
 
   document.getElementById('pcbActiveTracesCrisp').setAttribute('mask', pcbMaskVal);
   document.getElementById('pcbNodesCrispLayer').setAttribute('mask', pcbMaskVal);
-  document.getElementById('agentCrispLayer').setAttribute('mask', agentMaskVal);
 });
 
 // Glow Toggle
@@ -871,11 +869,6 @@ document.getElementById('agentFaceBox').addEventListener('click', () => {
 /* =======================================================================
    8. SINGLE CLAMPED REQUESTANIMATIONFRAME PHYSICS LOOP (dt <= 0.05s)
    ======================================================================= */
-const elAgentLeftBloom = document.getElementById('agentLeftBloom');
-const elAgentRightBloom = document.getElementById('agentRightBloom');
-const elAgentLeftCrisp = document.getElementById('agentLeftCrisp');
-const elAgentRightCrisp = document.getElementById('agentRightCrisp');
-const elAgentJitter = document.getElementById('agentJitterGroup');
 
 let lastFrameTime = performance.now();
 
@@ -934,7 +927,7 @@ function animate(now) {
     t.bloomEl.setAttribute('opacity', (g * 0.85).toFixed(3));
   }
 
-  // 5. Step Micro-LED Agent Eyes (Disney blinks, gaze drift, reactions)
+  // 5. Step the dot-matrix agent face (blinks, gaze, reactions)
   if (agent.mode !== 'IDLE') {
     agent.modeTimer -= dt;
     if (agent.modeTimer <= 0) {
@@ -948,22 +941,7 @@ function animate(now) {
     }
   }
 
-  renderAgentEyesGeometry(agent.mode, agent.color);
-
-  const gx = agent.gazeX.step(dt);
-  const gy = agent.gazeY.step(dt);
-  const asx = agent.scaleX.step(dt);
-  const asy = agent.scaleY.step(dt);
-  const jx = agent.jitterX.step(dt);
-
-  const leftTf = `translate(${(17 + gx).toFixed(2)}, ${(20 + gy).toFixed(2)}) scale(${asx.toFixed(3)}, ${asy.toFixed(3)})`;
-  const rightTf = `translate(${(37 + gx).toFixed(2)}, ${(20 + gy).toFixed(2)}) scale(${asx.toFixed(3)}, ${asy.toFixed(3)})`;
-
-  elAgentLeftBloom.setAttribute('transform', leftTf);
-  elAgentRightBloom.setAttribute('transform', rightTf);
-  elAgentLeftCrisp.setAttribute('transform', leftTf);
-  elAgentRightCrisp.setAttribute('transform', rightTf);
-  elAgentJitter.setAttribute('transform', `translate(${jx.toFixed(2)}, 0)`);
+  renderAgent(dt);
 
   requestAnimationFrame(animate);
 }
@@ -1023,12 +1001,12 @@ function init() {
     if (localStorage.getItem('morse-palette') === 'contrast') setPalette('contrast', false);
   } catch {}
   refreshLedColours(false);
+  setAgentState('IDLE'); // pick up the LED colour for this theme
 
   initPcbInteractions(inspectNode);
   rebuildBoard();
   phoneBoard.addEventListener('change', rebuildBoard);
   renderReadout();
-  renderAgentEyesGeometry('IDLE', COLORS.dot);
   lastFrameTime = performance.now();
   requestAnimationFrame(animate);
 

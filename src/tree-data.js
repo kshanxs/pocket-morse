@@ -13,21 +13,20 @@ export const SVG_NS = 'http://www.w3.org/2000/svg';
  * deeper versions of the same hues (keep in step with main.css).
  */
 export const PALETTES = {
-  classic: { dot: '#22ff66', dash: '#ff4422', rootGold: '#fbbf24' },
-  contrast: { dot: '#22d3ee', dash: '#ffa31a', rootGold: '#f1f5f9' }
+  classic: { dot: '#22ff66', dash: '#ff4422', rootGold: '#fbbf24', error: '#ff3344' },
+  contrast: { dot: '#22d3ee', dash: '#ffa31a', rootGold: '#f1f5f9', error: '#ff3344' }
 };
 // Mid-tone LEDs for pale displays (Catppuccin Latte style), each at least 3:1
 // against every light tint's board. Keep in step with main.css.
 const LIGHT_PALETTES = {
-  classic: { dot: '#2b8a36', dash: '#d03830', rootGold: '#b17000' },
-  contrast: { dot: '#0077bd', dash: '#c85d00', rootGold: '#576574' }
+  classic: { dot: '#2b8a36', dash: '#d03830', rootGold: '#b17000', error: '#c42a3c' },
+  contrast: { dot: '#0077bd', dash: '#c85d00', rootGold: '#576574', error: '#c42a3c' }
 };
 
 // Mutable: applyPalette() swaps the LED colours in place.
 export const COLORS = {
   ...PALETTES.classic,
-  rootCyan: '#38bdf8',
-  error: '#ff3344'
+  rootCyan: '#38bdf8'
 };
 
 export function applyPalette(name, theme = 'dark') {
