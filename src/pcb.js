@@ -175,7 +175,7 @@ export function buildPcbSvg(L, onInspectNode) {
         'text-anchor': 'middle',
         'dominant-baseline': 'central',
         class: node.kind === 'digit' ? 'pcb-label pcb-label-digit' : 'pcb-label',
-        'font-size': 13,
+        'font-size': L.labelSize,
         'pointer-events': 'none',
         ...MONO
       }, node.id);

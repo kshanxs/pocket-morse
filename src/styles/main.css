@@ -1001,7 +1001,7 @@ html[data-theme='dark'] .strip-btn .i-moon {
 
 .encode-count {
   position: absolute;
-  right: 12px;
+  right: 48px;
   top: 50%;
   transform: translateY(-50%);
   max-width: 55%;
@@ -1015,14 +1015,22 @@ html[data-theme='dark'] .strip-btn .i-moon {
   transition: color var(--t-fast) var(--ease);
 }
 
-.encode-count.is-full {
-  color: var(--orange);
+/* The message's backspace: a small screen key at the field's right edge,
+   the same key as the readout's */
+.encode-field > .cap-sm {
+  position: absolute;
+  right: 5px;
+  top: 0;
+  bottom: 0;
+  margin: auto 0;
+  width: 34px;
+  height: 34px;
 }
 
 /* A note can be wider than the count: give it a screen backing that fades
    in from the left, so it never sits on top of the typed text */
 .encode-count.is-note {
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 60px);
   padding: 6px 0 6px 22px;
   background: linear-gradient(90deg, transparent, var(--well) 18px);
   color: var(--orange);
@@ -1045,7 +1053,7 @@ html[data-theme='dark'] .strip-btn .i-moon {
   width: 100%;
   min-width: 0;
   height: 44px;
-  padding: 0 64px 0 14px;
+  padding: 0 96px 0 14px;
   border: 0;
   border-radius: var(--r-ctl);
   background: var(--well);
@@ -1352,14 +1360,16 @@ html[data-theme='dark'] .strip-btn .i-moon {
   box-shadow: var(--well-shadow), 0 0 0 1px var(--body-line);
 }
 
-.encode-screen .cap-sm {
+.encode-screen .cap-sm,
+.encode-field > .cap-sm {
   flex-shrink: 0;
   background: var(--scap);
   color: var(--scap-text);
   box-shadow: inset 0 0 0 1px var(--scap-line), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-.encode-screen .cap-sm:active {
+.encode-screen .cap-sm:active,
+.encode-field > .cap-sm:active {
   box-shadow: inset 0 0 0 1px var(--scap-line);
 }
 
@@ -1465,6 +1475,9 @@ html[data-theme='dark'] .strip-btn .i-moon {
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.04);
   transition: background-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+  /* Long messages: cells scrolled out of view skip layout and paint */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 40px auto 52px;
 }
 
 .tape-cell b {
@@ -2663,7 +2676,8 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
     background-color: var(--cap-hover);
   }
   .window .cap-sm:hover,
-  .encode-screen .cap-sm:hover {
+  .encode-screen .cap-sm:hover,
+  .encode-field > .cap-sm:hover {
     background-color: var(--scap-hover);
   }
   .paddle-btn:hover {
@@ -3025,7 +3039,8 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
     font-size: 14px;
   }
 
-  .encode-screen .cap-sm {
+  .encode-screen .cap-sm,
+  .encode-field > .cap-sm {
     width: 32px;
     height: 32px;
   }

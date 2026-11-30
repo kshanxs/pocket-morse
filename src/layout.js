@@ -35,9 +35,11 @@ export const GRID = {
 // rule with no crossings): the digits need a fifth level, which does not fit
 // the old 10 x 6 grid, but does fit 15 x 6.
 
+// labelSize is in board units. Phones always draw the portrait board below
+// its natural size, so its letters start larger to stay readable on screen.
 const LAYOUTS = {
-  landscape: { width: 780, height: 392, step: [50, 54], origin: [390, 80], transpose: false },
-  portrait: { width: 404, height: 668, step: [62, 42], origin: [58, 334], transpose: true }
+  landscape: { width: 780, height: 392, step: [50, 54], origin: [390, 80], transpose: false, labelSize: 13 },
+  portrait: { width: 404, height: 668, step: [62, 42], origin: [58, 334], transpose: true, labelSize: 16 }
 };
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -122,6 +124,7 @@ export function computeLayout(mode = 'landscape') {
     mode,
     width: cfg.width,
     height: cfg.height,
+    labelSize: cfg.labelSize,
     root,
     nodes,
     edges,

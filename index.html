@@ -215,7 +215,6 @@
             id="encodeInput"
             class="encode-input"
             value="HELP"
-            maxlength="32"
             placeholder="Type message (A–Z)"
             autocomplete="off"
             autocapitalize="characters"
@@ -223,7 +222,13 @@
             aria-label="Message to encode"
             aria-describedby="encodeCount"
           />
-          <span class="encode-count" id="encodeCount" aria-live="polite">4/32</span>
+          <span class="encode-count" id="encodeCount" aria-live="polite">4</span>
+          <button type="button" class="cap cap-sm" id="btnEncodeBackspace" aria-label="Delete last character, hold to clear all" title="Backspace (hold to clear)">
+            <svg viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M7.2 4.5H15v9H7.2L3.2 9z" />
+              <path d="M9.6 7.3l3.2 3.4M12.8 7.3l-3.2 3.4" />
+            </svg>
+          </button>
           </div>
           <button type="button" class="cap cap-primary" id="btnPlayEncode">
             <svg class="i-play" viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4.5v9l7-4.5z" /></svg>

@@ -66,6 +66,7 @@ const state = {
   // Keying state
   currentCode: '',
   decodedText: '',
+  keyerText: '', // what was keyed, kept aside while encode or quiz uses the readout
   inspectLabel: '',
   isKeyDown: false,
   keyDownAt: 0,
@@ -526,20 +527,45 @@ async function inspectNode(node, { audioOnly = false } = {}) {
 /* =======================================================================
    5. MODE 2 — PLAY / ENCODE MESSAGE
    ======================================================================= */
+// A key that acts on a tap and does something bigger when held (backspace:
+// a tap deletes one, holding clears all). onHold returns false when there was
+// nothing to clear, so it does not buzz.
+const CLEAR_HOLD_MS = 550;
+function bindTapHold(btn, onTap, onHold) {
+  let timer = 0;
+  let held = false;
+  btn.addEventListener('pointerdown', () => {
+    held = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      held = true;
+      if (onHold() !== false) buzz(FEEL.error);
+    }, CLEAR_HOLD_MS);
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+    btn.addEventListener(ev, () => clearTimeout(timer));
+  }
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  btn.addEventListener('click', () => {
+    if (held) {
+      held = false;
+      return;
+    }
+    onTap();
+  });
+}
+
 const encodeInput = document.getElementById('encodeInput');
 const btnPlayEncode = document.getElementById('btnPlayEncode');
 const playEncodeLabel = document.getElementById('playEncodeLabel');
 const encodeTape = document.getElementById('encodeTape');
 
-const ENCODE_MAX = Number(encodeInput.maxLength) || 32;
 const encodeCount = document.getElementById('encodeCount');
 let encodeNoteTimer = 0;
 
 function updateEncodeCount() {
   if (encodeCount.classList.contains('is-note')) return;
-  const n = encodeInput.value.length;
-  encodeCount.textContent = `${n}/${ENCODE_MAX}`;
-  encodeCount.classList.toggle('is-full', n >= ENCODE_MAX);
+  encodeCount.textContent = String(encodeInput.value.length);
 }
 
 // Show a short note in place of the counter, then go back to the count.
@@ -557,9 +583,17 @@ function flashEncodeNote(text, tone = 'warn') {
 
 // Long messages: first shrink the cells; if they still overflow, the tape
 // scrolls and fades at the edge that has more letters.
+// A compact tape that only got longer stays compact, which skips restyling
+// every cell of a long message on each keystroke.
+let compactFrom = Infinity; // cell count at which the tape last went compact
 function fitEncodeTape() {
-  encodeTape.classList.remove('is-compact');
-  if (encodeTape.scrollWidth > encodeTape.clientWidth + 1) encodeTape.classList.add('is-compact');
+  const n = encodeTape.children.length;
+  if (!encodeTape.classList.contains('is-compact') || n < compactFrom) {
+    encodeTape.classList.remove('is-compact');
+    const overflows = encodeTape.scrollWidth > encodeTape.clientWidth + 1;
+    encodeTape.classList.toggle('is-compact', overflows);
+    compactFrom = overflows ? n : Infinity;
+  }
   updateTapeFades();
 }
 
@@ -588,11 +622,33 @@ window.addEventListener('resize', fitEncodeTape);
 
 // Draw the message as a tape of letter cells. `activeIdx` is the letter
 // being played (cells before it are done); -1 = not playing.
+let tapeMarked = false; // some cells carry done/active marks from playback
+
+function makeTapeCell(ch) {
+  const cell = document.createElement('span');
+  cell.dataset.ch = ch;
+  if (ch === ' ') {
+    cell.className = 'tape-cell tape-gap';
+    cell.textContent = '/';
+    return cell;
+  }
+  cell.className = 'tape-cell';
+  const letter = document.createElement('b');
+  const info = CHAR_BY_ID[ch];
+  letter.textContent = info.label;
+  if (info.kind === 'prosign') letter.className = 'prosign';
+  const syms = document.createElement('span');
+  syms.className = 'tape-syms';
+  appendSymbolChips(syms, info.code);
+  cell.append(letter, syms);
+  return cell;
+}
+
 function renderEncodeChars(text, activeIdx = -1) {
   const tokens = Array.isArray(text) ? text : tokenize(text);
-  encodeTape.innerHTML = '';
   encodeTape.setAttribute('aria-label', tokens.length ? `Morse: ${textToMorse(tokens.join(''))}` : 'Morse code preview, empty');
   if (!tokens.length) {
+    encodeTape.innerHTML = '';
     const empty = document.createElement('span');
     empty.className = 'tape-empty';
     empty.textContent = 'type a message to see its morse';
@@ -600,32 +656,28 @@ function renderEncodeChars(text, activeIdx = -1) {
     fitEncodeTape();
     return;
   }
+  // Keep the cells that still match; rebuild only from the first change, so
+  // typing at the end of a long message touches one cell, not all of them.
+  const cells = encodeTape.children;
+  if (cells[0] && !cells[0].dataset.ch) encodeTape.innerHTML = '';
+  let same = 0;
+  while (same < tokens.length && same < cells.length && cells[same].dataset.ch === tokens[same]) same++;
+  while (cells.length > same) encodeTape.lastChild.remove();
+  const added = document.createDocumentFragment();
+  for (let i = same; i < tokens.length; i++) added.appendChild(makeTapeCell(tokens[i]));
+  encodeTape.appendChild(added);
+
   let activeCell = null;
   const wasCompact = encodeTape.classList.contains('is-compact');
-  for (let i = 0; i < tokens.length; i++) {
-    const ch = tokens[i];
-    const cell = document.createElement('span');
-    if (ch === ' ') {
-      cell.className = 'tape-cell tape-gap';
-      cell.textContent = '/';
-    } else {
-      cell.className = 'tape-cell';
-      const letter = document.createElement('b');
-      const info = CHAR_BY_ID[ch];
-      letter.textContent = info.label;
-      if (info.kind === 'prosign') letter.className = 'prosign';
-      const syms = document.createElement('span');
-      syms.className = 'tape-syms';
-      appendSymbolChips(syms, info.code);
-      cell.append(letter, syms);
+  // Played marks: only walk the cells while playing, or once to wipe them after.
+  if (activeIdx >= 0 || tapeMarked) {
+    for (let i = 0; i < cells.length; i++) {
+      cells[i].classList.toggle('done', activeIdx >= 0 && i < activeIdx);
+      cells[i].classList.toggle('active', i === activeIdx);
     }
-    if (activeIdx >= 0 && i < activeIdx) cell.classList.add('done');
-    if (i === activeIdx) {
-      cell.classList.add('active');
-      activeCell = cell;
-    }
-    encodeTape.appendChild(cell);
+    tapeMarked = activeIdx >= 0;
   }
+  if (activeIdx >= 0) activeCell = cells[activeIdx] || null;
   // Re-measure only when the message changes, not on every played letter.
   if (activeIdx < 0) fitEncodeTape();
   else encodeTape.classList.toggle('is-compact', wasCompact);
@@ -746,11 +798,6 @@ btnPlayEncode.addEventListener('click', () => {
 
 // Only letters and single spaces are kept; anything else is dropped with a
 // short note in the counter, so the field never silently ignores a key.
-encodeInput.addEventListener('beforeinput', (e) => {
-  if (!e.inputType.startsWith('insert')) return;
-  const selected = encodeInput.selectionEnd - encodeInput.selectionStart;
-  if (encodeInput.value.length - selected >= ENCODE_MAX) flashEncodeNote(`${ENCODE_MAX} letters max`);
-});
 encodeInput.addEventListener('input', () => {
   const v = encodeInput.value;
   const cleaned = v.replace(/[^a-zA-Z0-9 .,?/<>]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '');
@@ -766,6 +813,33 @@ encodeInput.addEventListener('input', () => {
     setAgentState('TYPING', { text: encodeInput.value });
   }
 });
+
+// The message's backspace key: a tap deletes the character before the
+// caret (a whole prosign such as <AR> at once), holding it clears the message.
+bindTapHold(
+  document.getElementById('btnEncodeBackspace'),
+  () => {
+    if (state.isPlayingEncode) stopEncodePlayback();
+    const v = encodeInput.value;
+    let start = encodeInput.selectionStart ?? v.length;
+    const end = encodeInput.selectionEnd ?? v.length;
+    if (start === end) {
+      if (start === 0) return;
+      start -= /<[A-Z]{2}>$/i.test(v.slice(0, end)) ? 4 : 1;
+    }
+    encodeInput.value = v.slice(0, start) + v.slice(end);
+    encodeInput.setSelectionRange(start, start);
+    encodeInput.dispatchEvent(new Event('input'));
+  },
+  () => {
+    if (!encodeInput.value) return false;
+    if (state.isPlayingEncode) stopEncodePlayback();
+    encodeInput.value = '';
+    encodeInput.dispatchEvent(new Event('input'));
+    clearReadout();
+    setAgentState('IDLE');
+  }
+);
 
 encodeInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -805,10 +879,10 @@ window.addEventListener('resize', () => updateScrollFades(presetRow));
 document.querySelectorAll('[data-preset]').forEach((chip) => {
   chip.addEventListener('click', () => {
     encodeInput.value = chip.dataset.preset;
+    updateEncodeCount();
     // Say what it means; hover titles do not exist on touch screens.
     const meaning = chip.dataset.meaning;
     if (meaning) flashEncodeNote(chip.classList.contains('prosign') ? `prosign · ${meaning}` : meaning, 'ok');
-    else updateEncodeCount();
     renderEncodeChars(encodeInput.value, -1);
     startEncodePlayback();
   });
@@ -1210,6 +1284,9 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
     if (state.mode === mode) return;
     if (state.isPlayingEncode) stopEncodePlayback();
 
+    // Each mode starts on a clean readout; the keyer gets its text back.
+    if (state.mode === 'keyer') state.keyerText = state.decodedText;
+    state.decodedText = mode === 'keyer' ? state.keyerText : '';
     state.mode = mode;
     state.currentCode = '';
     state.inspectLabel = '';
@@ -1493,30 +1570,9 @@ function clearReadout() {
   renderActiveMorsePills();
 }
 
-const btnBackspace = document.getElementById('btnBackspace');
-const CLEAR_HOLD_MS = 550;
-let clearHoldTimer = 0;
-let clearedByHold = false;
-btnBackspace.addEventListener('pointerdown', () => {
-  clearedByHold = false;
-  clearTimeout(clearHoldTimer);
-  clearHoldTimer = setTimeout(() => {
-    clearedByHold = true;
-    if (!state.decodedText && !state.currentCode) return;
-    clearReadout();
-    buzz(FEEL.error);
-  }, CLEAR_HOLD_MS);
-});
-for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
-  btnBackspace.addEventListener(ev, () => clearTimeout(clearHoldTimer));
-}
-btnBackspace.addEventListener('contextmenu', (e) => e.preventDefault());
-btnBackspace.addEventListener('click', () => {
-  if (clearedByHold) {
-    clearedByHold = false;
-    return;
-  }
-  handleBackspace();
+bindTapHold(document.getElementById('btnBackspace'), handleBackspace, () => {
+  if (!state.decodedText && !state.currentCode) return false;
+  clearReadout();
 });
 
 document.getElementById('btnAddSpace').addEventListener('click', () => {
@@ -1623,7 +1679,9 @@ function animate(now) {
    9. BOARD LAYOUT — wide board on tablets/desktops, tall board on phones
    ======================================================================= */
 const phoneBoard = window.matchMedia('(max-width: 560px)');
-const BOARD_MIN_SCALE = { portrait: 0.46, landscape: 0.6 }; // smallest the board may shrink to fit the screen
+// The board shrinks to fit the screen height, but never below readable
+// letters: past that the page scrolls instead.
+const MIN_LABEL_PX = 10;
 
 function fitBoard() {
   const svg = document.getElementById('pcbSvg');
@@ -1635,7 +1693,7 @@ function fitBoard() {
   const rest = deviceBottom - svgHeight;
   const padBottom = parseFloat(getComputedStyle(document.body).paddingBottom) || 12;
   const available = window.innerHeight - padBottom - rest;
-  const minHeight = svgHeight * (BOARD_MIN_SCALE[L.mode] || 0.72);
+  const minHeight = Math.min(svgHeight, (L.height * MIN_LABEL_PX) / L.labelSize);
   svg.style.maxHeight = `${Math.round(Math.max(available, minHeight))}px`;
 }
 window.addEventListener('resize', fitBoard);

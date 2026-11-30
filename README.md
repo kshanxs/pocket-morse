@@ -27,7 +27,7 @@ a gauge on the KEY shows when a hold turns from a dot into a dash.
 
 ### Encode: hear and see a message
 
-Type a message (up to 32 characters: letters, digits and `. , ? /`) and press
+Type a message of any length (letters, digits and `. , ? /`) and press
 Play. It is sent as Morse with sound, the board lights each character's path, and
 a tape below shows every character with its dots and dashes. Presets cover the
 classics, from SOS, CQ and 73 to the prosigns AR, KN, BT and SK; the **?** key
