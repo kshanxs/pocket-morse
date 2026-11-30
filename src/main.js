@@ -6,8 +6,10 @@
 import {
   COLORS,
   NODE_BY_ID,
-  NODE_BY_CODE,
-  TREE_NODES,
+  KEY_NODES,
+  CHAR_BY_ID,
+  charFor,
+  tokenize,
   applyPalette,
   childrenOf,
   isLeaf,
@@ -27,6 +29,7 @@ import {
 } from './tree-hl.js';
 import { agent, setAgentState, triggerAgentBlink, renderAgent } from './agent.js';
 import { spawnBurst } from './fx.js';
+import { addSymbol, finishRun } from './decoder.js';
 import { buzz, feelSymbol, FEEL, hapticsSupported, setHapticsEnabled, stopHaptics } from './haptics.js';
 import WORDS from './words.json';
 
@@ -145,16 +148,21 @@ function escapeHtml(str) {
   return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+// Prosigns are kept in text as <SK> and shown with a bar over the letters.
+function textHtml(text) {
+  return escapeHtml(text).replace(/&lt;([A-Z]{2})&gt;/g, '<span class="prosign">$1</span>');
+}
+
 function renderReadout() {
-  const pendingNode = state.currentCode ? NODE_BY_CODE[state.currentCode] : null;
+  const pendingNode = state.currentCode ? charFor(state.currentCode) : null;
   if (!state.decodedText && !pendingNode) {
     elReadout.innerHTML =
       '<span class="readout-placeholder">Key or tap a letter</span><span class="led-cursor"></span>';
     return;
   }
-  const safe = escapeHtml(state.decodedText);
+  const safe = textHtml(state.decodedText);
   const pendingHtml = pendingNode
-    ? `<span class="readout-pending" aria-hidden="true">${pendingNode.id}</span>`
+    ? `<span class="readout-pending" aria-hidden="true">${textHtml(pendingNode.id)}</span>`
     : '';
   elReadout.innerHTML = `<span>${safe}</span>${pendingHtml}<span class="led-cursor"></span>`;
   elReadout.scrollLeft = elReadout.scrollWidth;
@@ -212,53 +220,34 @@ function renderActiveMorsePills() {
 /* =======================================================================
    3. KEYER INPUT LOGIC (THUMB BUTTON, SPACEBAR, & PADDLES)
    ======================================================================= */
-// Where to split a run of symbols that was keyed with no letter gap. Morse
-// needs a pause between letters; when someone keys the next letter too soon
-// the symbols join into a code that is not a letter (S then O gives ...---).
-// Split at the longest pause where both halves still make sense, so that
-// becomes S + O instead of being thrown away.
-function splitAtPause(code, gaps) {
-  let best = null;
-  for (let i = 1; i < code.length; i++) {
-    const head = code.slice(0, i);
-    const tail = code.slice(i);
-    if (!NODE_BY_CODE[head] || !NODE_BY_CODE[tail]) continue;
-    if (!best || (gaps[i] || 0) > best.pause) best = { head, tail, pause: gaps[i] || 0, at: i };
-  }
-  return best;
-}
-
 // One dot or dash. `startedAt` is when it began (key press), `endedAt` when it
-// finished sounding (key release, or the end of a paddle's tone).
+// finished sounding (key release, or the end of a paddle's tone). The rules
+// for runs keyed without a letter gap live in decoder.js.
 function inputSymbol(sym, startedAt = performance.now(), endedAt = startedAt) {
   if (state.isPlayingEncode) stopEncodePlayback();
   state.inspectLabel = '';
   state.inspectRunId++;
 
-  const gaps = state.codeGaps.slice(0, state.currentCode.length);
-  gaps.push(state.currentCode ? Math.max(0, startedAt - state.lastInputAt) : 0);
-  let nextCode = state.currentCode + sym;
-
-  if (!NODE_BY_CODE[nextCode] || nextCode.length > 4) {
-    const split = splitAtPause(nextCode, gaps);
-    if (!split) {
-      state.currentCode = '';
-      state.codeGaps = [];
-      resetGap();
-      clearTreeHighlights();
-      setAgentState('STUCK');
-      AudioEngine.playChime(false);
-      buzz(FEEL.error);
-      renderReadout();
-      renderActiveMorsePills();
-      return;
-    }
-    // Commit the first letter, carry on with the rest.
-    state.currentCode = split.head;
-    commitCurrentLetter();
-    nextCode = split.tail;
-    gaps.splice(0, split.at + 1, 0); // the tail's first symbol starts its own letter
+  const r = addSymbol(state.currentCode, state.codeGaps, sym, startedAt - state.lastInputAt, getTimings().dotUnit);
+  if (r.error) {
+    state.currentCode = '';
+    state.codeGaps = [];
+    resetGap();
+    clearTreeHighlights();
+    setAgentState('STUCK');
+    AudioEngine.playChime(false);
+    buzz(FEEL.error);
+    renderReadout();
+    renderActiveMorsePills();
+    return;
   }
+  // Started the next character without a letter gap: the earlier one is done.
+  if (r.committed.length) {
+    state.currentCode = '';
+    commitChars(r.committed);
+  }
+  const nextCode = r.code;
+  const gaps = r.gaps;
 
   state.currentCode = nextCode;
   state.codeGaps = gaps;
@@ -281,29 +270,37 @@ function inputSymbol(sym, startedAt = performance.now(), endedAt = startedAt) {
 function commitCurrentLetter() {
   if (!state.currentCode) return;
   const code = state.currentCode;
-  const node = NODE_BY_CODE[code];
+  const chars = finishRun(code, state.codeGaps, getTimings().dotUnit);
 
   state.currentCode = '';
+  state.codeGaps = [];
   resetGap();
   renderActiveMorsePills();
 
-  if (!node) {
+  if (!chars) {
     clearTreeHighlights();
     setAgentState('STUCK');
+    AudioEngine.playChime(false);
+    buzz(FEEL.error);
     renderReadout();
     return;
   }
+  commitChars(chars);
+}
 
+// Characters finished by the keyer: typed into the readout, or answered in
+// the quiz.
+function commitChars(chars) {
   clearPreview();
   if (state.mode === 'quiz') {
-    handleQuizSubmission(node.id, code);
-  } else {
-    state.decodedText += node.id;
-    renderReadout();
-    shimmerCommitPath(code, isIdle);
-    setAgentState('DONE');
-    burstAtReadout();
+    for (const ch of chars) handleQuizSubmission(ch.id, ch.code);
+    return;
   }
+  for (const ch of chars) state.decodedText += ch.id;
+  renderReadout();
+  shimmerCommitPath(chars[chars.length - 1].code, isIdle);
+  setAgentState('DONE');
+  burstAtReadout();
 }
 
 function burstAtReadout() {
@@ -435,7 +432,8 @@ function handleBackspace() {
     return;
   }
   if (state.decodedText.length > 0) {
-    state.decodedText = state.decodedText.slice(0, -1);
+    const t = state.decodedText;
+    state.decodedText = /<[A-Z]{2}>$/.test(t) ? t.slice(0, -4) : t.slice(0, -1);
     renderReadout();
   }
 }
@@ -591,10 +589,10 @@ window.addEventListener('resize', fitEncodeTape);
 // Draw the message as a tape of letter cells. `activeIdx` is the letter
 // being played (cells before it are done); -1 = not playing.
 function renderEncodeChars(text, activeIdx = -1) {
-  const clean = text.toUpperCase().replace(/[^A-Z ]/g, '');
+  const tokens = Array.isArray(text) ? text : tokenize(text);
   encodeTape.innerHTML = '';
-  encodeTape.setAttribute('aria-label', clean.trim() ? `Morse: ${textToMorse(clean)}` : 'Morse code preview, empty');
-  if (!clean.trim()) {
+  encodeTape.setAttribute('aria-label', tokens.length ? `Morse: ${textToMorse(tokens.join(''))}` : 'Morse code preview, empty');
+  if (!tokens.length) {
     const empty = document.createElement('span');
     empty.className = 'tape-empty';
     empty.textContent = 'type a message to see its morse';
@@ -604,8 +602,8 @@ function renderEncodeChars(text, activeIdx = -1) {
   }
   let activeCell = null;
   const wasCompact = encodeTape.classList.contains('is-compact');
-  for (let i = 0; i < clean.length; i++) {
-    const ch = clean[i];
+  for (let i = 0; i < tokens.length; i++) {
+    const ch = tokens[i];
     const cell = document.createElement('span');
     if (ch === ' ') {
       cell.className = 'tape-cell tape-gap';
@@ -613,10 +611,12 @@ function renderEncodeChars(text, activeIdx = -1) {
     } else {
       cell.className = 'tape-cell';
       const letter = document.createElement('b');
-      letter.textContent = ch;
+      const info = CHAR_BY_ID[ch];
+      letter.textContent = info.label;
+      if (info.kind === 'prosign') letter.className = 'prosign';
       const syms = document.createElement('span');
       syms.className = 'tape-syms';
-      appendSymbolChips(syms, NODE_BY_ID[ch].code);
+      appendSymbolChips(syms, info.code);
       cell.append(letter, syms);
     }
     if (activeIdx >= 0 && i < activeIdx) cell.classList.add('done');
@@ -658,8 +658,8 @@ function stopEncodePlayback() {
 }
 
 async function startEncodePlayback() {
-  const raw = encodeInput.value.toUpperCase().replace(/[^A-Z ]/g, '').trim();
-  if (!raw) {
+  const raw = tokenize(encodeInput.value);
+  if (!raw.length) {
     flashEncodeNote('type a message first');
     encodeInput.focus();
     return;
@@ -689,10 +689,10 @@ async function startEncodePlayback() {
       continue;
     }
 
-    const node = NODE_BY_ID[ch];
+    const node = CHAR_BY_ID[ch];
     if (!node) continue;
 
-    state.inspectLabel = `${node.id}  ${codeToMorse(node.code)}`;
+    state.inspectLabel = `${node.label}  ${codeToMorse(node.code)}`;
     renderActiveMorsePills();
 
     let prefix = '';
@@ -753,12 +753,12 @@ encodeInput.addEventListener('beforeinput', (e) => {
 });
 encodeInput.addEventListener('input', () => {
   const v = encodeInput.value;
-  const cleaned = v.replace(/[^a-zA-Z ]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '');
+  const cleaned = v.replace(/[^a-zA-Z0-9 .,?/<>]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '');
   if (cleaned !== v) {
     const caret = Math.max(0, (encodeInput.selectionStart ?? cleaned.length) - (v.length - cleaned.length));
     encodeInput.value = cleaned;
     encodeInput.setSelectionRange(caret, caret);
-    flashEncodeNote(/[^a-zA-Z ]/.test(v) ? 'letters a–z only' : '');
+    flashEncodeNote(/[^a-zA-Z0-9 .,?/<>]/.test(v) ? 'letters, digits and . , ? / only' : '');
   }
   updateEncodeCount();
   if (!state.isPlayingEncode) {
@@ -807,7 +807,7 @@ document.querySelectorAll('[data-preset]').forEach((chip) => {
     encodeInput.value = chip.dataset.preset;
     // Say what it means; hover titles do not exist on touch screens.
     const meaning = chip.dataset.meaning;
-    if (meaning && meaning.toLowerCase() !== chip.dataset.preset.toLowerCase()) flashEncodeNote(meaning, 'ok');
+    if (meaning) flashEncodeNote(chip.classList.contains('prosign') ? `prosign · ${meaning}` : meaning, 'ok');
     else updateEncodeCount();
     renderEncodeChars(encodeInput.value, -1);
     startEncodePlayback();
@@ -826,19 +826,23 @@ for (const chip of document.querySelectorAll('[data-preset]')) {
   row.type = 'button';
   row.className = 'glossary-row';
   const name = document.createElement('b');
-  name.textContent = word;
+  name.textContent = chip.textContent.trim();
+  if (chip.classList.contains('prosign')) name.className = 'prosign';
   const pill = document.createElement('span');
   pill.className = 'glossary-pill';
   pill.setAttribute('aria-hidden', 'true');
-  [...word].forEach((ch, i) => {
-    if (i) pill.appendChild(Object.assign(document.createElement('i'), { className: 'glossary-sep' }));
-    appendSymbolChips(pill, NODE_BY_ID[ch].code);
-  });
+  // One group per character, so a long word wraps between letters, never inside one.
+  for (const ch of tokenize(word)) {
+    const group = document.createElement('span');
+    group.className = 'glossary-char';
+    appendSymbolChips(group, CHAR_BY_ID[ch].code);
+    pill.appendChild(group);
+  }
   const meaning = document.createElement('span');
   meaning.className = 'glossary-meaning';
   meaning.textContent = chip.dataset.meaning || 'plain word';
   row.append(name, pill, meaning);
-  row.setAttribute('aria-label', `${word}: ${meaning.textContent}. Play it.`);
+  row.setAttribute('aria-label', `${chip.textContent.trim()}: ${meaning.textContent}. Play it.`);
   row.addEventListener('click', () => {
     setGlossaryOpen(false);
     chip.click();
@@ -884,14 +888,17 @@ const FILTER_SETS = {
   '': null,
   ETAOINSRHD: 'ETAOINSRHD',
   ETIANM: 'ETIANM',
-  BCFJLPQVXYZ: 'BCFJLPQVXYZ'
+  BCFJLPQVXYZ: 'BCFJLPQVXYZ',
+  '0123456789': '0123456789'
 };
 
+// "All" is the 26 letters; digits are their own set.
+const LETTER_IDS = KEY_NODES.filter((n) => n.kind === 'letter').map((n) => n.id);
 function quizPool() {
   const set = FILTER_SETS[state.quizFilter];
-  if (!set) return TREE_NODES.map((n) => n.id);
-  const pool = TREE_NODES.filter((n) => set.includes(n.id)).map((n) => n.id);
-  return pool.length ? pool : TREE_NODES.map((n) => n.id);
+  if (!set) return LETTER_IDS;
+  const pool = KEY_NODES.filter((n) => set.includes(n.id)).map((n) => n.id);
+  return pool.length ? pool : LETTER_IDS;
 }
 
 // Per-letter record (seen / missed), kept per browser, so practice leans on
@@ -1577,7 +1584,7 @@ function animate(now) {
    9. BOARD LAYOUT — wide board on tablets/desktops, tall board on phones
    ======================================================================= */
 const phoneBoard = window.matchMedia('(max-width: 560px)');
-const BOARD_MIN_SCALE = { portrait: 0.52, landscape: 0.6 }; // smallest the board may shrink to fit the screen
+const BOARD_MIN_SCALE = { portrait: 0.46, landscape: 0.6 }; // smallest the board may shrink to fit the screen
 
 function fitBoard() {
   const svg = document.getElementById('pcbSvg');

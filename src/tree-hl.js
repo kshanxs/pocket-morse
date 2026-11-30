@@ -66,7 +66,8 @@ export function highlightPathForCode(code, popTipOnly = false) {
   for (let i = 0; i < code.length; i++) {
     prefix += code[i];
     const node = NODE_BY_CODE[prefix];
-    if (!node) return null;
+    // Signs and prosigns leave the board: light it as far as it goes.
+    if (!node) break;
 
     const trace = tracePhys[`${prevId}->${node.id}`];
     if (trace) {

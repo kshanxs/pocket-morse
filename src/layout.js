@@ -3,7 +3,7 @@
  *
  * Every letter lives on one grid cell (column c, row r). The root antenna is
  * (0, 0); dash-first letters have c < 0, dot-first letters c > 0. One rule
- * holds for all 26 letters:
+ * holds for every letter and digit:
  *   - dash side (left):  a dash goes left,   a dot goes down
  *   - dot side (right):  a dot goes right,   a dash goes down
  * Some lines span more than one cell (T→M, E→A, I→U, N→D) because they
@@ -17,20 +17,27 @@ import { ROOT_NODE, TREE_NODES } from './tree-data.js';
 
 export const GRID = {
   // Dash side
-  T: [-1, 0], M: [-4, 0], O: [-5, 0],
-  N: [-1, 1], K: [-2, 1], Y: [-3, 1], C: [-2, 2],
-  D: [-1, 3], X: [-2, 3], B: [-1, 4],
-  G: [-4, 1], Q: [-5, 1], Z: [-4, 2],
+  T: [-1, 0], M: [-4, 0], O: [-5, 0], 'j----': [-6, 0], 0: [-7, 0],
+  N: [-1, 1], K: [-2, 1], Y: [-3, 1], 'j---.': [-5, 1], 9: [-6, 1],
+  C: [-2, 2], 8: [-5, 2],
+  D: [-1, 3], X: [-2, 3], G: [-4, 3], Q: [-5, 3],
+  B: [-1, 4], Z: [-4, 4],
+  6: [-1, 5], 7: [-4, 5],
   // Dot side
-  E: [1, 0], I: [2, 0], S: [3, 0], H: [4, 0],
-  V: [3, 1], U: [2, 2], F: [3, 2],
-  A: [1, 3], R: [2, 3], L: [3, 3],
-  W: [1, 4], P: [2, 4], J: [1, 5]
+  E: [1, 0], I: [4, 0], S: [5, 0], H: [6, 0], 5: [7, 0],
+  A: [1, 1], R: [2, 1], L: [3, 1], V: [5, 1], 4: [6, 1],
+  W: [1, 2], P: [2, 2], 3: [5, 2],
+  J: [1, 3], U: [4, 3], F: [5, 3],
+  1: [1, 4], 'j..--': [4, 4],
+  2: [4, 5]
 };
+// Found by an exhaustive search (shortest board that keeps the direction
+// rule with no crossings): the digits need a fifth level, which does not fit
+// the old 10 x 6 grid, but does fit 15 x 6.
 
 const LAYOUTS = {
-  landscape: { width: 740, height: 392, step: [66, 54], origin: [403, 80], transpose: false },
-  portrait: { width: 392, height: 572, step: [56, 56], origin: [58, 320], transpose: true }
+  landscape: { width: 780, height: 392, step: [50, 54], origin: [390, 80], transpose: false },
+  portrait: { width: 404, height: 668, step: [62, 42], origin: [58, 334], transpose: true }
 };
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -87,6 +94,10 @@ export function computeLayout(mode = 'landscape') {
   const placed = [];
   const all = Object.values(byId);
   for (const n of nodes) {
+    if (n.kind === 'junction') {
+      n.lx = n.ly = 0; // a blank junction has no label
+      continue;
+    }
     const pref = n.spine
       ? cfg.transpose ? ['left', 'right', 'down', 'up'] : ['up', 'down', 'right', 'left']
       : ['right', 'down', 'up', 'left'];

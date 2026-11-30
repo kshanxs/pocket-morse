@@ -261,7 +261,11 @@
             <button type="button" class="chip" data-preset="QRZ" data-meaning="who is calling me?" title="QRZ: who is calling me?">QRZ</button>
             <button type="button" class="chip" data-preset="TU" data-meaning="thank you" title="TU: thank you">TU</button>
             <button type="button" class="chip" data-preset="GM" data-meaning="good morning" title="GM: good morning">GM</button>
-            <button type="button" class="chip" data-preset="SK" data-meaning="end of contact" title="SK: end of contact">SK</button>
+            <button type="button" class="chip" data-preset="73" data-meaning="best regards" title="73: best regards">73</button>
+            <button type="button" class="chip prosign" data-preset="&lt;AR&gt;" data-meaning="end of message" title="AR: end of message">AR</button>
+            <button type="button" class="chip prosign" data-preset="&lt;KN&gt;" data-meaning="go ahead, only you" title="KN: go ahead, only you">KN</button>
+            <button type="button" class="chip prosign" data-preset="&lt;BT&gt;" data-meaning="break, new paragraph" title="BT: break, new paragraph">BT</button>
+            <button type="button" class="chip prosign" data-preset="&lt;SK&gt;" data-meaning="end of contact" title="SK: end of contact">SK</button>
           </div>
           <button type="button" class="strip-btn preset-help" id="btnPresetHelp" aria-expanded="false" aria-controls="presetGlossary" aria-label="What do these mean?" title="What do these mean?">?</button>
           <!-- Glossary of the presets, filled from the preset keys by main.js -->
@@ -271,6 +275,7 @@
               <span class="glossary-hint">tap one to play it</span>
             </div>
             <div class="glossary-list" id="glossaryList"></div>
+            <p class="glossary-note"><span class="prosign">AR</span> a bar means a prosign: its letters are sent as one signal, with no gap.</p>
           </div>
         </div>
       </section>
@@ -300,9 +305,10 @@
           </div>
           <div class="seg quiz-seg" id="quizFilter" role="group" aria-label="Letter set">
             <button type="button" class="filter-chip" data-filter="" aria-pressed="true">All</button>
-            <button type="button" class="filter-chip" data-filter="ETAOINSRHD" aria-pressed="false">Top 10</button>
+            <button type="button" class="filter-chip" data-filter="ETAOINSRHD" aria-pressed="false">Top</button>
             <button type="button" class="filter-chip" data-filter="ETIANM" aria-pressed="false">Short</button>
             <button type="button" class="filter-chip" data-filter="BCFJLPQVXYZ" aria-pressed="false">Hard</button>
+            <button type="button" class="filter-chip" data-filter="0123456789" aria-pressed="false">0–9</button>
           </div>
           <div class="seg quiz-seg" id="quizLevels" role="group" aria-label="Word level" hidden>
             <button type="button" class="level-chip" data-level="easy" aria-pressed="true" title="Only E T I A N M">Easy</button>

@@ -49,6 +49,8 @@ function makeNodeShape(node, attrs = {}) {
     arcs.forEach((d, i) => g.appendChild(el('path', { ...line, d, class: `ant-arc ant-arc-${i + 1}` })));
     return g;
   }
+  // A blank junction: a small via the path passes through (no character here).
+  if (node.kind === 'junction') return el('circle', { cx: 0, cy: 0, r: 4.5, ...attrs });
   if (node.type === 'dot') return el('circle', { cx: 0, cy: 0, r: 9.5, ...attrs });
   if (node.orient === 'v') return el('rect', { x: -6, y: -12.5, width: 12, height: 25, rx: 6, ...attrs });
   return el('rect', { x: -12.5, y: -6, width: 25, height: 12, rx: 6, ...attrs });
@@ -149,12 +151,12 @@ export function buildPcbSvg(L, onInspectNode) {
     tracePhys[`${from.id}->${to.id}`] = { active: false, glow: new Spring(0, 210, 18), bloomEl, crispEl };
   }
 
-  // Root + 26 letters
+  // Root, letters, digits and blank junctions
   for (const node of [L.root, ...L.nodes]) {
     const color = node.type === 'root' ? COLORS.rootAccent : node.type === 'dot' ? COLORS.dot : COLORS.dash;
     const at = { transform: `translate(${node.x}, ${node.y})` };
 
-    const ambientCircle = el('circle', { cx: node.x, cy: node.y, r: node.type === 'root' ? 24 : 20, fill: color, opacity: 0 });
+    const ambientCircle = el('circle', { cx: node.x, cy: node.y, r: node.type === 'root' ? 24 : node.kind === 'junction' ? 10 : 20, fill: color, opacity: 0 });
     layers.ambient.appendChild(ambientCircle);
 
     const baseGroup = el('g', at);
@@ -163,14 +165,16 @@ export function buildPcbSvg(L, onInspectNode) {
     if (node.type === 'root') {
       baseGroup.appendChild(makeNodeShape(node, { class: 'pcb-root' }));
     } else {
-      outlineEl = makeNodeShape(node, { class: 'pcb-pad', 'stroke-width': 1.5 });
+      outlineEl = makeNodeShape(node, { class: node.kind === 'junction' ? 'pcb-pad pcb-via' : 'pcb-pad', 'stroke-width': 1.5 });
       baseGroup.appendChild(outlineEl);
+    }
+    if (node.type !== 'root' && node.kind !== 'junction') {
       labelEl = el('text', {
         x: node.lx,
         y: node.ly,
         'text-anchor': 'middle',
         'dominant-baseline': 'central',
-        class: 'pcb-label',
+        class: node.kind === 'digit' ? 'pcb-label pcb-label-digit' : 'pcb-label',
         'font-size': 13,
         'pointer-events': 'none',
         ...MONO
@@ -206,8 +210,8 @@ export function buildPcbSvg(L, onInspectNode) {
     };
 
     // Keyboard target (pointer taps are handled by nearest-letter below)
-    if (node.type !== 'root') {
-      const hit = el('g', { ...at, class: 'node-hit', tabindex: 0, role: 'button', 'aria-label': `Play letter ${node.id}` });
+    if (node.type !== 'root' && node.kind !== 'junction') {
+      const hit = el('g', { ...at, class: 'node-hit', tabindex: 0, role: 'button', 'aria-label': `Play ${node.kind === 'digit' ? 'digit' : 'letter'} ${node.id}` });
       hit.appendChild(el('circle', { cx: 0, cy: 0, r: 18, fill: 'transparent' }));
       hit.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
@@ -342,6 +346,7 @@ export function initPcbInteractions(onInspectNode) {
     let best = null;
     let bestD = Infinity;
     for (const n of current.nodes) {
+      if (n.kind === 'junction') continue;
       const d = Math.hypot(n.x - pt.x, n.y - pt.y);
       if (d < bestD) {
         bestD = d;

@@ -14,7 +14,7 @@
  * and orange dashes. The face sits on the black OLED in both themes, so one
  * set of colours serves light and dark.
  */
-import { COLORS, NODE_BY_ID } from './tree-data.js';
+import { COLORS, CHAR_BY_ID, tokenize } from './tree-data.js';
 import { Spring } from './spring.js';
 import { reduceMotion } from './motion.js';
 
@@ -302,14 +302,14 @@ const FALLBACK_LINES = [10, 8, 10, 6]; // plain typed lines when there is nothin
 
 /** Cells for the last letters of `text` that fit on four lines: a dot is one cell, a dash two. */
 function typingCells(text) {
-  const words = String(text).toUpperCase().replace(/[^A-Z ]/g, '').trim();
-  if (!words) return null;
+  const tokens = tokenize(text);
+  if (!tokens.length) return null;
   const letters = [];
-  for (const ch of words) {
+  for (const ch of tokens) {
     if (ch === ' ') letters.push([null, null, null]);
     else {
       const cells = [];
-      [...NODE_BY_ID[ch].code].forEach((s, k) => {
+      [...CHAR_BY_ID[ch].code].forEach((s, k) => {
         if (k) cells.push(null);
         if (s === '.') cells.push('dot');
         else cells.push('dash', 'dash');

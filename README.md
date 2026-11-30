@@ -1,7 +1,8 @@
 # Pocket Morse
 
 A Morse code trainer built like a small piece of hardware. You key letters on a
-big orange KEY, watch each dot and dash light its way down a 26-letter LED tree,
+big orange KEY, watch each dot and dash light its way down an LED tree of all 26
+letters and the digits 0 to 9,
 and practise with encode and quiz modes, including whole words and listening by
 ear. It runs in any browser, fits on one phone screen, and needs no install.
 
@@ -26,15 +27,19 @@ a gauge on the KEY shows when a hold turns from a dot into a dash.
 
 ### Encode: hear and see a message
 
-Type a message (up to 32 letters) and press Play. It is sent as Morse with sound,
-the board lights each letter's path, and a tape below shows every letter with its
-dots and dashes. Ten presets cover the classics, from SOS and CQ to QSL and SK;
-the **?** key explains what each one means. The copy key puts the Morse on your
-clipboard.
+Type a message (up to 32 characters: letters, digits and `. , ? /`) and press
+Play. It is sent as Morse with sound, the board lights each character's path, and
+a tape below shows every character with its dots and dashes. Presets cover the
+classics, from SOS, CQ and 73 to the prosigns AR, KN, BT and SK; the **?** key
+explains what each one means. The copy key puts the Morse on your clipboard.
+
+A prosign is two letters sent as one signal with no gap, written with a bar over
+them. Type one as `<SK>`.
 
 ### Quiz: practise until it sticks
 
-- **Letters or words.** Key single letters, or whole words letter by letter, at
+- **Letters, digits or words.** Key single letters (all, the top 10, the short
+  ones or the hard ones), the digits 0 to 9, or whole words letter by letter at
   three levels: easy words use only E T I A N M, medium adds the three-symbol
   letters, hard uses them all.
 - **By ear.** The letter is hidden and played instead: listen, then key it.
@@ -80,19 +85,39 @@ focused button.
 
 ## How the board works
 
-Every letter is a path from the antenna at the root: one step per symbol. On the
-wide board, dashes branch to the left and dots to the right; on phones the same
-tree is turned on its side (dashes up, dots down). Every letter starts again at
-the root, so keying a word is simply one path per letter, wherever each letter
-sits.
+Every character is a path from the antenna at the root: one step per symbol. On
+the wide board, dashes branch to the left and dots to the right; on phones the
+same tree is turned on its side (dashes up, dots down). Letters take one to four
+steps; the digits sit one level further out, five steps each (1 to 5 start with
+dots, 6 to 0 with dashes). Three digits pass a code that is not a character on
+the way, so those spots are small blank junctions. Every character starts again
+at the root, so keying a word is simply one path per character, wherever each
+one sits.
 
-If you start the next letter before the pause, the symbols run together (S
-then O keyed with no gap is `...---`). When that makes a code that is not a
-letter, Pocket Morse splits it at your longest pause, so you still get S and O
-rather than losing what you keyed.
+The punctuation and prosigns are understood everywhere you key and in Encode,
+but are not drawn: their six-symbol paths would crowd the board, so the board
+lights them as far as it goes.
 
-Letters with no further branch (such as H, O or Q) are dead ends: the readout
-shows `end`, because one more symbol cannot make a letter.
+Where no further character branches off (such as 5, 0 or Q), the readout shows
+`final`: one more symbol cannot make a character.
+
+### Keying without a gap
+
+Morse needs a short pause between characters. If you start the next one too
+soon, the symbols run together, and Pocket Morse untangles them by timing
+(`src/decoder.js`):
+
+- When a run stops being the start of any character (S then O keyed with no gap
+  is `...---`), it is split at your longest pause, so you get S and O rather
+  than losing what you keyed.
+- A run of five or more symbols with one pause clearly longer than the rest
+  (at least three dots long, and three times the others) is two characters: `...`
+  then `--` with a hesitation is S and M, while an even `...--` is 3.
+- Letters (four symbols or fewer) are never second-guessed, so slow or uneven
+  keying of a letter reads as that letter.
+
+A fuzz test keys thousands of random messages at random speeds and checks that
+no symbol is ever lost.
 
 ## Run it
 
@@ -102,7 +127,7 @@ Needs [Bun](https://bun.sh). The project uses [Vite+](https://viteplus.dev)
 ```bash
 bun install
 bun run dev        # http://localhost:5173
-bun run test       # board layout rules, Morse helpers and the word levels
+bun run test       # decoder timing rules, board layout rules, Morse helpers, word levels
 bun run lint
 bun run build      # static site in dist/
 bun run preview    # serve dist/
@@ -115,8 +140,9 @@ bun run preview    # serve dist/
 ```
 index.html            markup and shared SVG definitions (LED mask, glow filters)
 src/main.js           app state, keyer, encode and quiz modes, settings, the frame loop
-src/tree-data.js      the 26 letters as a tree, LED palettes, Morse helpers
-src/layout.js         where each letter sits on the wide and the tall board
+src/tree-data.js      letters, digits, signs and prosigns; the board tree; LED palettes; Morse helpers
+src/decoder.js        turns keyed symbols into characters, with the timing rules above
+src/layout.js         where each letter and digit sits on the wide and the tall board
 src/pcb.js            draws the board; taps go to the nearest letter
 src/tree-hl.js        path lighting, next-letter preview, commit shimmer
 src/agent.js          the 13 x 9 dot-matrix status face and its animations

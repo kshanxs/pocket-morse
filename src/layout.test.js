@@ -1,19 +1,33 @@
 import { describe, it, expect } from 'vite-plus/test';
 import { computeLayout } from './layout.js';
-import { TREE_NODES, textToMorse, codeToMorse, isLeaf } from './tree-data.js';
+import { TREE_NODES, NODE_BY_CODE, textToMorse, codeToMorse, isLeaf, tokenize } from './tree-data.js';
 
 describe('tree data', () => {
-  it('has 26 letters', () => {
-    expect(TREE_NODES).toHaveLength(26);
+  it('has 26 letters, 10 digits and 3 blank junctions on the board', () => {
+    const count = (kind) => TREE_NODES.filter((n) => n.kind === kind).length;
+    expect(count('letter')).toBe(26);
+    expect(count('digit')).toBe(10);
+    expect(count('junction')).toBe(3);
   });
 
-  it('writes Morse for text', () => {
+  it('every board node hangs off its parent', () => {
+    for (const n of TREE_NODES) expect(NODE_BY_CODE[n.code.slice(0, -1)]).toBeTruthy();
+  });
+
+  it('writes Morse for text, digits, signs and prosigns', () => {
     expect(textToMorse('sos hi')).toBe('... --- ... / .... ..');
+    expect(textToMorse('73 <SK>')).toBe('--... ...-- / ...-.-');
+    expect(textToMorse('R?')).toBe('.-. ..--..');
     expect(codeToMorse('-.-.')).toBe('— · — ·');
   });
 
+  it('drops what it cannot send', () => {
+    expect(tokenize('a#b <XX> c')).toEqual(['A', 'B', ' ', 'C']); // unknown prosign dropped whole
+  });
+
   it('marks dead ends', () => {
-    expect(isLeaf('....')).toBe(true); // H
+    expect(isLeaf('.....')).toBe(true); // 5
+    expect(isLeaf('....')).toBe(false); // H: 4 and 5 go on from it
     expect(isLeaf('.')).toBe(false); // E
   });
 });
