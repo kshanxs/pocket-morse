@@ -57,6 +57,10 @@ html {
   --text-3: #8e8c86;
   --sel: #ecebe6;
   --sel-ink: #121214;
+  --sel-shadow: none;
+  --track: transparent;
+  --switch-on: var(--sel);
+  --switch-knob: var(--sel-ink);
   --bar-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 
   /* device body */
@@ -113,67 +117,71 @@ html {
   --pcb-legend: #8e8c86;
   --pcb-screw: rgba(236, 233, 224, 0.2);
   --pcb-slot: #050506;
-  --led-bloom-opacity: 1;
 }
 
 html[data-theme='light'] {
-  --page: #eeece6;
-  --surface: #fbfaf7;
-  --line: rgba(20, 19, 15, 0.12);
-  --line-2: rgba(20, 19, 15, 0.22);
-  --text: #1a1916;
-  --text-2: #4d4b45;
-  --text-3: #625f58;
-  --sel: #1a1916;
-  --sel-ink: #fbfaf7;
-  --bar-shadow: 0 8px 24px rgba(40, 36, 25, 0.12);
+  /* Comfortable light: warm low-chroma greys, no pure-white planes, near-black
+     text; raised parts are lighter, recessed parts slightly darker */
+  --page: #e8e7e1;
+  --surface: #f3f2ee;
+  --line: rgba(31, 30, 27, 0.12);
+  --line-2: rgba(31, 30, 27, 0.24);
+  --text: #1f1e1b;
+  --text-2: #4a4843;
+  --text-3: #5c5a54;
+  --sel: #fbfaf7;
+  --sel-ink: #1f1e1b;
+  --sel-shadow: 0 1px 2px rgba(40, 36, 25, 0.16), inset 0 0 0 1px rgba(31, 30, 27, 0.08);
+  --track: #e3e2dc;
+  --switch-on: #1f1e1b;
+  --switch-knob: #fbfaf7;
+  --bar-shadow: 0 6px 20px rgba(40, 36, 25, 0.1);
 
   /* LEDs on a pale display: deeper hues, softer bloom */
   --dot: #12a150;
   --dash: #e03a17;
   --leaf: #c98a00;
-  --led-bloom-opacity: 0.45;
 
-  --body: #fbfaf7;
-  --body-line: rgba(26, 25, 22, 0.1);
-  --body-text: #1a1916;
-  --body-text-2: #4d4b45;
-  --body-text-3: #625f58;
-  --device-shadow: 0 12px 32px rgba(40, 36, 25, 0.14);
+  --body: #f3f2ee;
+  --body-line: rgba(31, 30, 27, 0.1);
+  --body-text: #1f1e1b;
+  --body-text-2: #4a4843;
+  --body-text-3: #5c5a54;
+  --device-shadow: 0 1px 2px rgba(40, 36, 25, 0.06), 0 12px 32px rgba(40, 36, 25, 0.1);
   --ok-ink: #17692f;
   --bad-ink: #a8321c;
   --hint-ink: #7a4f00;
 
-  --well: #efeee9;
-  --well-line: rgba(26, 25, 22, 0.1);
-  --well-text: #1a1916;
-  --well-text-2: #4d4b45;
-  --well-text-3: #625f58;
-  --well-shadow: inset 0 1px 3px rgba(40, 36, 25, 0.12);
-  --face-bg: #e4e3dd;
-  --meter-off: rgba(26, 25, 22, 0.1);
+  --well: #e9e8e2;
+  --well-line: rgba(31, 30, 27, 0.1);
+  --well-text: #1f1e1b;
+  --well-text-2: #4a4843;
+  --well-text-3: #5a5852;
+  --well-shadow: inset 0 1px 2px rgba(40, 36, 25, 0.1);
+  --face-bg: #f3f2ee;
+  --meter-off: rgba(31, 30, 27, 0.1);
 
-  --cap: #ffffff;
+  --cap: #fbfaf7;
   --cap-text: #2b2a26;
-  --cap-line: rgba(26, 25, 22, 0.12);
+  --cap-line: rgba(31, 30, 27, 0.11);
   --cap-hi: #ffffff;
-  --cap-edge: #d6d4cc;
+  --cap-edge: #d3d1c9;
   --paddle-cap: var(--cap);
   --paddle-text: var(--cap-text);
-  --key-cap: #ffffff;
-  --key-text: #1a1916;
-  --key-lamp-off: rgba(26, 25, 22, 0.14);
-  --primary-cap: #1a1916;
-  --primary-text: #fbfaf7;
+  --key-cap: #fbfaf7;
+  --key-text: #1f1e1b;
+  --key-lamp-off: rgba(31, 30, 27, 0.14);
+  --primary-cap: #2b2a26;
+  --primary-text: #f3f2ee;
 
-  --ctl-bg: #ffffff;
-  --ctl-text: #1a1916;
-  --ctl-line: rgba(26, 25, 22, 0.16);
-  --chip-on: #1a1916;
-  --chip-on-text: #fbfaf7;
+  --ctl-bg: #fbfaf7;
+  --ctl-text: #1f1e1b;
+  --ctl-line: rgba(31, 30, 27, 0.16);
+  --chip-on: #2b2a26;
+  --chip-on-text: #f3f2ee;
 
-  --pcb-trace: rgba(26, 25, 22, 0.22);
-  --pcb-pad: #efeee9;
+  --pcb-trace: rgba(31, 30, 27, 0.2);
+  --pcb-pad: #e9e8e2;
   --pcb-pad-line: rgba(26, 25, 22, 0.4);
   --pcb-pad-hover: rgba(26, 25, 22, 0.85);
   --pcb-label: #3a3934;
@@ -182,7 +190,7 @@ html[data-theme='light'] {
   --pcb-title: #4d4b45;
   --pcb-legend: #625f58;
   --pcb-screw: rgba(26, 25, 22, 0.25);
-  --pcb-slot: #e4e3dd;
+  --pcb-slot: #f3f2ee;
 }
 
 html[data-theme='light'][data-palette='contrast'] {
@@ -249,18 +257,21 @@ html[data-design='synth'] {
 }
 
 html[data-design='synth'][data-theme='light'] {
-  --page: #e2e1dc;
-  --surface: #f4f3ef;
-  --line: rgba(20, 20, 15, 0.12);
-  --line-2: rgba(20, 20, 15, 0.22);
+  --page: #e6e5e0;
+  --surface: #f1f0ec;
+  --line: rgba(28, 28, 26, 0.12);
+  --line-2: rgba(28, 28, 26, 0.24);
   --text: #1c1c1a;
   --text-2: #484844;
-  --text-3: #5c5c57;
-  --sel: #1c1c1a;
-  --sel-ink: #f4f3ef;
-  --bar-shadow: 0 8px 24px rgba(30, 30, 20, 0.12);
+  --text-3: #5a5a55;
+  --sel: #f8f7f3;
+  --sel-ink: #1c1c1a;
+  --track: #dddcd6;
+  --switch-on: #1c1c1a;
+  --switch-knob: #f8f7f3;
+  --bar-shadow: 0 6px 20px rgba(30, 30, 20, 0.1);
 
-  --body: #d3d2cd;
+  --body: #d9d8d3;
   --body-line: rgba(0, 0, 0, 0.1);
   --body-text: #1c1c1a;
   --body-text-2: #3f3f3b;
@@ -270,31 +281,31 @@ html[data-design='synth'][data-theme='light'] {
   --bad-ink: #a8321c;
   --hint-ink: #7a4f00;
 
-  --cap: #f2f1ed;
+  --cap: #f6f5f1;
   --cap-text: #1c1c1a;
-  --cap-line: rgba(0, 0, 0, 0.1);
+  --cap-line: rgba(0, 0, 0, 0.09);
   --cap-hi: rgba(255, 255, 255, 0.8);
-  --cap-edge: #a6a59f;
-  --paddle-cap: #f2f1ed;
+  --cap-edge: #aeada7;
+  --paddle-cap: #f6f5f1;
   --paddle-text: #1c1c1a;
 
-  --well: #ecebe5;
-  --well-line: rgba(0, 0, 0, 0.12);
-  --well-shadow: inset 0 1px 3px rgba(30, 30, 20, 0.18);
-  --face-bg: #dddcd5;
+  --well: #eceae5;
+  --well-line: rgba(0, 0, 0, 0.1);
+  --well-shadow: inset 0 1px 2px rgba(30, 30, 20, 0.14);
+  --face-bg: #f6f5f1;
   --pcb-trace: rgba(28, 28, 26, 0.24);
-  --pcb-pad: #ecebe5;
+  --pcb-pad: #eceae5;
   --pcb-pad-line: rgba(28, 28, 26, 0.42);
   --pcb-label: #2f2f2b;
   --pcb-title: #484844;
   --pcb-legend: #5c5c57;
-  --pcb-slot: #dddcd5;
+  --pcb-slot: #f6f5f1;
 
-  --ctl-bg: #f2f1ed;
+  --ctl-bg: #f6f5f1;
   --ctl-text: #1c1c1a;
   --ctl-line: rgba(0, 0, 0, 0.14);
-  --chip-on: #1c1c1a;
-  --chip-on-text: #f2f1ed;
+  --chip-on: #2b2b28;
+  --chip-on-text: #f1f0ec;
 }
 
 /* Dot / dash / dead-end as text need inks that read on the surface they sit on */
@@ -958,13 +969,19 @@ html[data-design='synth'] .device-strip {
   fill: none;
 }
 
-/* Softer bloom on the pale display, so lit LEDs stay crisp instead of hazy */
-#pcbActiveTracesBloom,
-#pcbNodesBloomLayer,
-#pcbAmbientLayer,
-#agentBloomLayer,
-#agentAmbient {
-  opacity: var(--led-bloom-opacity);
+/* Light theme: a blurred glow turns into haze on a pale display (and smeared
+   the face's eyes into blobs). There the glow layers become a crisp, solid
+   underlay below the LED dot grid, and the ambient wash is switched off. */
+html[data-theme='light'] #pcbActiveTracesBloom,
+html[data-theme='light'] #pcbNodesBloomLayer,
+html[data-theme='light'] #agentBloomLayer {
+  filter: none;
+  opacity: 0.75;
+}
+
+html[data-theme='light'] #pcbAmbientLayer,
+html[data-theme='light'] #agentAmbient {
+  opacity: 0;
 }
 
 .pcb-lanyard rect {
@@ -1177,6 +1194,16 @@ html[data-design='synth'] .dot-glyph {
   box-shadow: inset 0 0 0 1px var(--line), var(--bar-shadow);
 }
 
+/* Light: the toolbar is a grey track and the selected mode a raised white key */
+html[data-theme='light'] .toolbar-main {
+  background: var(--track);
+}
+
+html[data-theme='light'] .settings-btn {
+  background: var(--sel);
+  box-shadow: var(--sel-shadow);
+}
+
 .mode-switcher {
   flex: 1;
   display: flex;
@@ -1202,6 +1229,7 @@ html[data-design='synth'] .dot-glyph {
 .mode-btn.active {
   background: var(--sel);
   color: var(--sel-ink);
+  box-shadow: var(--sel-shadow);
 }
 
 .mode-num {
@@ -1250,6 +1278,7 @@ html[data-design='synth'] .mode-num {
 .settings-btn[aria-expanded='true'] {
   background: var(--sel);
   color: var(--sel-ink);
+  box-shadow: var(--sel-shadow);
 }
 
 .settings-btn[aria-expanded='true'] small {
@@ -1292,6 +1321,7 @@ html[data-design='synth'] .mode-num {
   gap: 2px;
   padding: 2px;
   border-radius: calc(var(--r-ctl) + 2px);
+  background: var(--track);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -1309,6 +1339,7 @@ html[data-design='synth'] .mode-num {
 .seg button[aria-pressed='true'] {
   background: var(--sel);
   color: var(--sel-ink);
+  box-shadow: var(--sel-shadow);
 }
 
 .wpm-control {
@@ -1405,8 +1436,8 @@ html[data-design='synth'] .mode-num {
 
 .switch[aria-pressed='true']::after {
   background:
-    radial-gradient(circle 6px at 23px 50%, var(--sel-ink) 99%, transparent) no-repeat,
-    var(--sel);
+    radial-gradient(circle 6px at 23px 50%, var(--switch-knob) 99%, transparent) no-repeat,
+    var(--switch-on);
 }
 
 /* =========================================================================
@@ -1550,11 +1581,3 @@ html[data-design='synth'] .mode-num {
   }
 }
 
-/* Light theme: fuller hex LED dots, so lit letters and traces read as solid
-   colour on the pale display instead of a pale dotted tint */
-html[data-theme='light'] #hex-led-pattern circle {
-  r: 1.12px;
-}
-html[data-theme='light'] #hex-agent-pattern circle {
-  r: 0.84px;
-}
