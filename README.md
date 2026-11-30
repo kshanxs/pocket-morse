@@ -38,7 +38,10 @@ included; the LEDs use deeper colours there so they read on a pale surface.
 It comes in seven tints (Paper, Butter, Apricot, Rose, Sky, Mint, Lilac;
 Butter by default), picked with the colour swatches in the settings sheet.
 Each tint is one OKLCH hue applied to every surface at the same lightness
-steps, so contrast is the same in all of them.
+steps, so contrast is the same in all of them. Each tint also has a deeper
+accent hue for the KEY (Synth), Play, selected mode, chips and switches, as in
+Material 3's tone roles; the board lines are tinted ink, and lit LEDs use
+mid-tone colours that stay at least 3:1 on every tint.
 
 Both are pure CSS: `html[data-design]` x `html[data-theme]` select a token set
 at the top of `src/styles/main.css`. The decoded text uses Doto, a dot-matrix

@@ -16,9 +16,11 @@ export const PALETTES = {
   classic: { dot: '#22ff66', dash: '#ff4422', rootGold: '#fbbf24' },
   contrast: { dot: '#22d3ee', dash: '#ffa31a', rootGold: '#f1f5f9' }
 };
+// Mid-tone LEDs for pale displays (Catppuccin Latte style), each at least 3:1
+// against every light tint's board. Keep in step with main.css.
 const LIGHT_PALETTES = {
-  classic: { dot: '#0d8a42', dash: '#e03a17', rootGold: '#c98a00' },
-  contrast: { dot: '#0891b2', dash: '#d97706', rootGold: '#64748b' }
+  classic: { dot: '#2b8a36', dash: '#d03830', rootGold: '#b17000' },
+  contrast: { dot: '#0077bd', dash: '#c85d00', rootGold: '#576574' }
 };
 
 // Mutable: applyPalette() swaps the LED colours in place.

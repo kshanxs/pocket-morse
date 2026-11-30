@@ -126,6 +126,15 @@ html[data-theme='light'] {
      and text is a near-black of the same hue. Default tint: butter. */
   --h: 95;
   --k: 1.1;
+  /* Accent hue per tint (an analogous, deeper partner of the surface hue).
+     Pastels stay on surfaces; actions and selection use the accent family,
+     after Material 3's tone roles: accent ~ tone 40, container ~ tone 88. */
+  --ah: 55;
+  --ak: 1;
+  --accent: oklch(0.5 calc(0.13 * var(--ak)) var(--ah));
+  --on-accent: oklch(0.985 0.01 var(--ah));
+  --accent-container: oklch(0.87 calc(0.08 * var(--ak)) var(--ah));
+  --on-accent-container: oklch(0.3 calc(0.08 * var(--ak)) var(--ah));
 
   --page: oklch(0.925 calc(0.05 * var(--k)) var(--h));
   --surface: oklch(0.955 calc(0.035 * var(--k)) var(--h));
@@ -135,17 +144,18 @@ html[data-theme='light'] {
   --text-3: oklch(0.45 calc(0.04 * var(--k)) var(--h));
   --line: color-mix(in srgb, var(--text) 13%, transparent);
   --line-2: color-mix(in srgb, var(--text) 24%, transparent);
-  --sel: oklch(0.985 calc(0.012 * var(--k)) var(--h));
-  --sel-ink: var(--text);
-  --sel-shadow: 0 1px 2px color-mix(in srgb, var(--text) 18%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
-  --switch-on: var(--text);
-  --switch-knob: var(--sel);
+  --sel: var(--accent-container);
+  --sel-ink: var(--on-accent-container);
+  --sel-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+  --switch-on: var(--accent);
+  --switch-knob: var(--on-accent);
+  --thumb: var(--accent);
   --bar-shadow: 0 6px 20px oklch(0.35 calc(0.05 * var(--k)) var(--h) / 0.12);
 
-  /* LEDs on a pale display: deeper hues */
-  --dot: #0d8a42;
-  --dash: #e03a17;
-  --leaf: #c98a00;
+  /* LEDs on a pale display: mid-tone hues (see LIGHT_PALETTES in tree-data.js) */
+  --dot: #2b8a36;
+  --dash: #d03830;
+  --leaf: #b17000;
 
   --body: oklch(0.955 calc(0.035 * var(--k)) var(--h));
   --body-line: color-mix(in srgb, var(--text) 10%, transparent);
@@ -176,22 +186,23 @@ html[data-theme='light'] {
   --key-cap: var(--cap);
   --key-text: var(--text);
   --key-lamp-off: color-mix(in srgb, var(--text) 14%, transparent);
-  --primary-cap: oklch(0.3 calc(0.04 * var(--k)) var(--h));
-  --primary-text: var(--surface);
+  --primary-cap: var(--accent);
+  --primary-text: var(--on-accent);
 
   --ctl-bg: var(--cap);
   --ctl-text: var(--text);
   --ctl-line: color-mix(in srgb, var(--text) 16%, transparent);
-  --chip-on: var(--primary-cap);
-  --chip-on-text: var(--surface);
+  --chip-on: var(--accent-container);
+  --chip-on-text: var(--on-accent-container);
 
-  --pcb-trace: color-mix(in srgb, var(--text) 20%, transparent);
+  /* Board: tinted ink lines instead of grey */
+  --pcb-trace: oklch(0.72 calc(0.045 * var(--k)) var(--h));
   --pcb-pad: var(--well);
-  --pcb-pad-line: color-mix(in srgb, var(--text) 40%, transparent);
-  --pcb-pad-hover: color-mix(in srgb, var(--text) 85%, transparent);
-  --pcb-label: oklch(0.33 calc(0.03 * var(--k)) var(--h));
+  --pcb-pad-line: oklch(0.56 calc(0.05 * var(--k)) var(--h));
+  --pcb-pad-hover: var(--accent);
+  --pcb-label: oklch(0.32 calc(0.04 * var(--k)) var(--h));
   --pcb-label-lit: #000000;
-  --pcb-root: color-mix(in srgb, var(--text) 50%, transparent);
+  --pcb-root: oklch(0.56 calc(0.05 * var(--k)) var(--h));
   --pcb-title: var(--text-2);
   --pcb-legend: var(--text-3);
   --pcb-screw: color-mix(in srgb, var(--text) 25%, transparent);
@@ -199,18 +210,18 @@ html[data-theme='light'] {
 }
 
 /* Light tints (hue, chroma scale). Paper is the plain near-neutral one. */
-html[data-theme='light'][data-tint='paper'] { --h: 90; --k: 0.25; }
-html[data-theme='light'][data-tint='butter'] { --h: 95; --k: 1.1; }
-html[data-theme='light'][data-tint='apricot'] { --h: 62; --k: 1; }
-html[data-theme='light'][data-tint='rose'] { --h: 12; --k: 1; }
-html[data-theme='light'][data-tint='sky'] { --h: 235; --k: 1; }
-html[data-theme='light'][data-tint='mint'] { --h: 165; --k: 1; }
-html[data-theme='light'][data-tint='lilac'] { --h: 300; --k: 1; }
+html[data-theme='light'][data-tint='paper'] { --h: 90; --k: 0.25; --ah: 255; --ak: 0.9; }
+html[data-theme='light'][data-tint='butter'] { --h: 95; --k: 1.1; --ah: 55; --ak: 1; }
+html[data-theme='light'][data-tint='apricot'] { --h: 62; --k: 1; --ah: 38; --ak: 1; }
+html[data-theme='light'][data-tint='rose'] { --h: 12; --k: 1; --ah: 0; --ak: 1; }
+html[data-theme='light'][data-tint='sky'] { --h: 235; --k: 1; --ah: 255; --ak: 1; }
+html[data-theme='light'][data-tint='mint'] { --h: 165; --k: 1; --ah: 180; --ak: 0.9; }
+html[data-theme='light'][data-tint='lilac'] { --h: 300; --k: 1; --ah: 295; --ak: 1; }
 
 html[data-theme='light'][data-palette='contrast'] {
-  --dot: #0891b2;
-  --dash: #d97706;
-  --leaf: #64748b;
+  --dot: #0077bd;
+  --dash: #c85d00;
+  --leaf: #576574;
 }
 
 /* ---------- Synth ---------- */
@@ -277,11 +288,16 @@ html[data-design='synth'][data-theme='light'] {
   --text-3: oklch(0.45 calc(0.04 * var(--k)) var(--h));
   --line: color-mix(in srgb, var(--text) 13%, transparent);
   --line-2: color-mix(in srgb, var(--text) 24%, transparent);
-  --sel-ink: var(--text);
   --page: oklch(0.91 calc(0.05 * var(--k)) var(--h));
   --surface: oklch(0.95 calc(0.035 * var(--k)) var(--h));
   --track: oklch(0.885 calc(0.05 * var(--k)) var(--h));
-  --sel: oklch(0.985 calc(0.012 * var(--k)) var(--h));
+  --sel: var(--accent-container);
+  --sel-ink: var(--on-accent-container);
+  --key-cap: oklch(0.8 calc(0.12 * var(--ak)) var(--ah));
+  --key-text: var(--on-accent-container);
+  --key-lamp-off: color-mix(in srgb, var(--on-accent-container) 22%, transparent);
+  --primary-cap: var(--accent);
+  --primary-text: var(--on-accent);
 
   --body: oklch(0.865 calc(0.055 * var(--k)) var(--h));
   --body-line: color-mix(in srgb, var(--text) 11%, transparent);
@@ -302,10 +318,10 @@ html[data-design='synth'][data-theme='light'] {
   --well-line: color-mix(in srgb, var(--text) 11%, transparent);
   --well-shadow: inset 0 1px 2px oklch(0.3 calc(0.05 * var(--k)) var(--h) / 0.16);
   --face-bg: var(--cap);
-  --pcb-trace: color-mix(in srgb, var(--text) 24%, transparent);
+  --pcb-trace: oklch(0.7 calc(0.05 * var(--k)) var(--h));
   --pcb-pad: var(--well);
-  --pcb-pad-line: color-mix(in srgb, var(--text) 42%, transparent);
-  --pcb-label: oklch(0.3 calc(0.03 * var(--k)) var(--h));
+  --pcb-pad-line: oklch(0.54 calc(0.055 * var(--k)) var(--h));
+  --pcb-label: oklch(0.3 calc(0.04 * var(--k)) var(--h));
   --pcb-title: var(--text-2);
   --pcb-legend: var(--text-3);
   --pcb-slot: var(--cap);
@@ -313,8 +329,8 @@ html[data-design='synth'][data-theme='light'] {
   --ctl-bg: var(--cap);
   --ctl-text: var(--text);
   --ctl-line: color-mix(in srgb, var(--text) 15%, transparent);
-  --chip-on: oklch(0.28 calc(0.04 * var(--k)) var(--h));
-  --chip-on-text: var(--surface);
+  --chip-on: var(--accent-container);
+  --chip-on-text: var(--on-accent-container);
 }
 
 /* Dot / dash / dead-end as text need inks that read on the surface they sit on */
@@ -327,8 +343,8 @@ html[data-palette='contrast'] .device {
   --leaf-ink: #f1f5f9;
 }
 html[data-theme='light'] .device {
-  --dot-ink: #0b5a25;
-  --dash-ink: #8f2810;
+  --dot-ink: #1e6626;
+  --dash-ink: #a12721;
   --leaf-ink: #7a4f00;
 }
 html[data-theme='light'][data-palette='contrast'] .device {
@@ -985,7 +1001,14 @@ html[data-theme='light'] #pcbActiveTracesBloom,
 html[data-theme='light'] #pcbNodesBloomLayer,
 html[data-theme='light'] #agentBloomLayer {
   filter: none;
-  opacity: 0.75;
+  opacity: 0.22;
+}
+
+/* Lit LEDs are solid on a pale display; the dot grid reads as noise there */
+html[data-theme='light'] #pcbActiveTracesCrisp,
+html[data-theme='light'] #pcbNodesCrispLayer,
+html[data-theme='light'] #agentCrispLayer {
+  mask: none;
 }
 
 html[data-theme='light'] #pcbAmbientLayer,
@@ -1209,8 +1232,8 @@ html[data-theme='light'] .toolbar-main {
 }
 
 html[data-theme='light'] .settings-btn {
-  background: var(--sel);
-  box-shadow: var(--sel-shadow);
+  background: var(--cap);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .mode-switcher {
@@ -1416,7 +1439,7 @@ html[data-design='synth'] .mode-num {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--sel);
+  background: var(--thumb, var(--sel));
   border: 3px solid var(--surface);
   box-shadow: 0 0 0 1px var(--line-2);
   margin-top: -9px;
@@ -1426,7 +1449,7 @@ html[data-design='synth'] .mode-num {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--sel);
+  background: var(--thumb, var(--sel));
   border: 3px solid var(--surface);
 }
 
