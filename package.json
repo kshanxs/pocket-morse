@@ -1,11 +1,18 @@
 {
   "name": "pocket-led-morse-trainer",
-  "version": "2.0.0",
-  "description": "Pocket hardware-styled micro-LED Morse code trainer: keyer, encode & quiz on a glowing 26-letter binary tree.",
+  "version": "3.0.0",
+  "description": "Pocket hardware-styled micro-LED Morse code trainer: keyer, encode and quiz on a glowing 26-letter binary tree.",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.3.14",
   "scripts": {
-    "start": "python3 -m http.server 8080",
-    "check": "node --check js/main.js && node --check js/pcb.js && node --check js/audio.js && node --check js/agent.js && node --check js/tree-hl.js && node --check js/tree-data.js && node --check js/spring.js && node --check js/fx.js"
+    "dev": "vp dev",
+    "build": "vp build",
+    "preview": "vp preview",
+    "test": "vp test",
+    "lint": "vp lint src"
+  },
+  "devDependencies": {
+    "vite-plus": "1.8.0"
   }
 }

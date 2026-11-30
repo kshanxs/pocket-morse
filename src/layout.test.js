@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vite-plus/test';
+import { computeLayout } from './layout.js';
+import { TREE_NODES, textToMorse, codeToMorse, isLeaf } from './tree-data.js';
+
+describe('tree data', () => {
+  it('has 26 letters', () => {
+    expect(TREE_NODES).toHaveLength(26);
+  });
+
+  it('writes Morse for text', () => {
+    expect(textToMorse('sos hi')).toBe('... --- ... / .... ..');
+    expect(codeToMorse('-.-.')).toBe('— · — ·');
+  });
+
+  it('marks dead ends', () => {
+    expect(isLeaf('....')).toBe(true); // H
+    expect(isLeaf('.')).toBe(false); // E
+  });
+});
+
+const crosses = (a, b) => {
+  // Proper intersection of two segments that share no end point.
+  const shared = [a.from, a.to].some((p) => p === b.from || p === b.to);
+  if (shared) return false;
+  const d = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const [p1, p2, p3, p4] = [a.from, a.to, b.from, b.to];
+  return d(p3, p4, p1) * d(p3, p4, p2) < 0 && d(p1, p2, p3) * d(p1, p2, p4) < 0;
+};
+
+for (const mode of ['landscape', 'portrait']) {
+  describe(`${mode} board`, () => {
+    const L = computeLayout(mode);
+
+    it('places every letter inside the board', () => {
+      for (const n of L.nodes) {
+        expect(n.x).toBeGreaterThan(0);
+        expect(n.x).toBeLessThan(L.width);
+        expect(n.y).toBeGreaterThan(0);
+        expect(n.y).toBeLessThan(L.height);
+      }
+    });
+
+    it('has no crossing lines', () => {
+      for (let i = 0; i < L.edges.length; i++) {
+        for (let j = i + 1; j < L.edges.length; j++) {
+          expect(crosses(L.edges[i], L.edges[j]), `${L.edges[i].to.id} x ${L.edges[j].to.id}`).toBe(false);
+        }
+      }
+    });
+
+    it('follows the direction rule', () => {
+      // Landscape: dash side is left of the root, dot side right; portrait turns it on its side.
+      for (const n of L.nodes) {
+        const dashSide = n.code[0] === '-';
+        if (mode === 'landscape') expect(dashSide ? n.x < L.root.x : n.x > L.root.x).toBe(true);
+        else expect(dashSide ? n.y < L.root.y : n.y > L.root.y).toBe(true);
+      }
+    });
+  });
+}

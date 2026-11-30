@@ -1,8 +1,9 @@
 /**
  * Tree path lighting, next-letter preview and the commit shimmer.
  */
-import { COLORS, NODE_BY_CODE } from './tree-data.js';
+import { NODE_BY_CODE } from './tree-data.js';
 import { nodePhys, tracePhys } from './pcb.js';
+import { reduceMotion } from './motion.js';
 
 const PREVIEW_FAINT = 0.26; // both possible next letters
 const PREVIEW_STRONG = 0.6; // the one a held key would give right now
@@ -12,7 +13,7 @@ export function clearTreeHighlights() {
   for (const p of Object.values(nodePhys)) {
     p.active = false;
     p.glow.target = 0;
-    if (p.labelEl) p.labelEl.setAttribute('fill', COLORS.silkscreenText);
+    if (p.labelEl) p.labelEl.classList.remove('is-lit');
   }
   for (const t of Object.values(tracePhys)) {
     t.active = false;
@@ -33,6 +34,11 @@ export function clearPreview() {
 export function popNodeSpring(id, intensity = 1) {
   const p = nodePhys[id];
   if (!p) return;
+  if (reduceMotion()) {
+    // Light only, no squash and stretch
+    p.glow.target = 1;
+    return;
+  }
   // Squash-and-stretch ignition pop with overshoot settle
   p.scaleX.val = 1 + 0.34 * intensity;
   p.scaleY.val = 1 - 0.24 * intensity;
@@ -71,7 +77,7 @@ export function highlightPathForCode(code, popTipOnly = false) {
     const p = nodePhys[node.id];
     p.active = true;
     p.glow.target = 1;
-    if (p.labelEl) p.labelEl.setAttribute('fill', '#ffffff');
+    if (p.labelEl) p.labelEl.classList.add('is-lit');
 
     const isTip = i === code.length - 1;
     if (!popTipOnly || isTip) popNodeSpring(node.id, isTip ? 1.05 : 0.55);

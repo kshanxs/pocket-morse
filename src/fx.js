@@ -1,3 +1,4 @@
+import { reduceMotion } from './motion.js';
 /**
  * Lightweight DOM particle FX for successful commits.
  * Fixed #fxLayer container (CSS handles the flight animation via
@@ -16,7 +17,7 @@ function fxLayer() {
  */
 export function spawnBurst(rect, color = '#22ff66') {
   const layer = fxLayer();
-  if (!layer || !rect) return;
+  if (!layer || !rect || reduceMotion()) return;
 
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;

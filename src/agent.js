@@ -4,6 +4,7 @@
  */
 import { COLORS } from './tree-data.js';
 import { Spring } from './spring.js';
+import { reduceMotion } from './motion.js';
 
 export const agent = {
   mode: 'IDLE', // 'IDLE' | 'KEYING' | 'DECODED' | 'ERROR'
@@ -31,30 +32,30 @@ export function setAgentState(mode, options = {}) {
     agent.gazeX.target = options.gazeX || 0;
     agent.gazeY.target = 0.8;
     // Subtle focused squash
-    agent.scaleX.val = 1.16;
-    agent.scaleY.val = 0.82;
+    if (!reduceMotion()) agent.scaleX.val = 1.16;
+    if (!reduceMotion()) agent.scaleY.val = 0.82;
   } else if (mode === 'DECODED') {
     agent.modeTimer = options.duration || 0.95;
     agent.color = COLORS.dot;
     agent.gazeX.target = 0;
     agent.gazeY.target = -1.2;
     // Disney happy pop with overshoot
-    agent.scaleX.val = 1.32;
-    agent.scaleY.val = 0.72;
-    agent.scaleY.impulse(4.8);
+    if (!reduceMotion()) agent.scaleX.val = 1.32;
+    if (!reduceMotion()) agent.scaleY.val = 0.72;
+    if (!reduceMotion()) agent.scaleY.impulse(4.8);
   } else if (mode === 'ERROR') {
     agent.modeTimer = options.duration || 0.85;
     agent.color = COLORS.error;
     agent.gazeX.target = 0;
     agent.gazeY.target = 0;
-    agent.scaleX.val = 1.24;
-    agent.scaleY.val = 0.8;
-    agent.jitterX.impulse(95);
+    if (!reduceMotion()) agent.scaleX.val = 1.24;
+    if (!reduceMotion()) agent.scaleY.val = 0.8;
+    if (!reduceMotion()) agent.jitterX.impulse(95);
   }
 }
 
 export function triggerAgentBlink() {
-  if (agent.mode === 'DECODED' || agent.mode === 'ERROR') return;
+  if (agent.mode === 'DECODED' || agent.mode === 'ERROR' || reduceMotion()) return;
   // Classic Disney squash-and-stretch blink
   agent.scaleY.val = 0.12;
   agent.scaleX.val = 1.28;

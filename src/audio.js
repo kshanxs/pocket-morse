@@ -36,7 +36,7 @@ const AudioEngine = (() => {
         }, 120);
       }
       return ctx;
-    } catch (err) {
+    } catch {
       return null;
     }
   }
@@ -64,7 +64,7 @@ const AudioEngine = (() => {
       osc.start(now);
       liveOsc = osc;
       liveGain = gain;
-    } catch (err) {
+    } catch {
       liveOsc = null;
       liveGain = null;
     }
@@ -83,7 +83,7 @@ const AudioEngine = (() => {
       gain.gain.setValueAtTime(Math.max(current, 0.0001), now);
       gain.gain.linearRampToValueAtTime(0.0001, now + 0.006);
       osc.stop(now + 0.012);
-    } catch (err) {
+    } catch {
       liveOsc = null;
       liveGain = null;
     }
@@ -108,7 +108,7 @@ const AudioEngine = (() => {
       gain.connect(masterGain);
       osc.start(now);
       osc.stop(now + durSec + 0.01);
-    } catch (err) {
+    } catch {
       /* audio unavailable */
     }
   }
@@ -134,7 +134,7 @@ const AudioEngine = (() => {
         osc.start(t0);
         osc.stop(t0 + 0.12);
       });
-    } catch (err) {
+    } catch {
       /* audio unavailable */
     }
   }

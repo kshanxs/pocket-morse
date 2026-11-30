@@ -138,7 +138,7 @@ export function buildPcbSvg(L, onInspectNode) {
     const color = to.type === 'dot' ? COLORS.dot : COLORS.dash;
     const d = `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
     const line = { d, 'stroke-linecap': 'round', fill: 'none' };
-    layers.baseTraces.appendChild(el('path', { ...line, stroke: 'rgba(203, 213, 225, 0.16)', 'stroke-width': 2.2 }));
+    layers.baseTraces.appendChild(el('path', { ...line, class: 'pcb-trace', 'stroke-width': 2.2 }));
     const bloomEl = el('path', { ...line, stroke: color, 'stroke-width': 5.2, opacity: 0 });
     const crispEl = el('path', { ...line, stroke: color, 'stroke-width': 3.6, opacity: 0 });
     layers.tracesBloom.appendChild(bloomEl);
@@ -158,17 +158,17 @@ export function buildPcbSvg(L, onInspectNode) {
     let outlineEl = null;
     let labelEl = null;
     if (node.type === 'root') {
-      baseGroup.appendChild(makeNodeShape(node, { fill: 'rgba(226, 232, 240, 0.55)', stroke: 'rgba(226, 232, 240, 0.55)' }));
+      baseGroup.appendChild(makeNodeShape(node, { class: 'pcb-root' }));
     } else {
-      outlineEl = makeNodeShape(node, { fill: '#080a0f', stroke: 'rgba(203, 213, 225, 0.3)', 'stroke-width': 1.5 });
+      outlineEl = makeNodeShape(node, { class: 'pcb-pad', 'stroke-width': 1.5 });
       baseGroup.appendChild(outlineEl);
       labelEl = el('text', {
         x: node.lx,
         y: node.ly,
         'text-anchor': 'middle',
         'dominant-baseline': 'central',
-        fill: COLORS.silkscreenText,
-        'font-size': 12.5,
+        class: 'pcb-label',
+        'font-size': 13,
         'pointer-events': 'none',
         ...MONO
       }, node.id);
@@ -219,13 +219,9 @@ export function buildPcbSvg(L, onInspectNode) {
 
 function setHover(node) {
   if (hovered === node) return;
-  if (hovered && nodePhys[hovered.id]?.outlineEl) {
-    nodePhys[hovered.id].outlineEl.setAttribute('stroke', 'rgba(203, 213, 225, 0.3)');
-  }
+  if (hovered) nodePhys[hovered.id]?.outlineEl?.classList.remove('is-hover');
   hovered = node;
-  if (node && nodePhys[node.id]?.outlineEl) {
-    nodePhys[node.id].outlineEl.setAttribute('stroke', 'rgba(241, 245, 249, 0.8)');
-  }
+  if (node) nodePhys[node.id]?.outlineEl?.classList.add('is-hover');
   $('pcbSvg').classList.toggle('is-pointing', !!node);
 }
 

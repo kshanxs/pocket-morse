@@ -103,7 +103,7 @@ const elGapFill = document.getElementById('gapProgressFill');
 function renderReadout() {
   if (!state.decodedText) {
     elReadout.innerHTML =
-      '<span class="readout-placeholder">Key or tap a letter…</span><span class="led-cursor"></span>';
+      '<span class="readout-placeholder">Key or tap a letter</span><span class="led-cursor"></span>';
   } else {
     const safe = state.decodedText.replace(/</g, '&lt;').replace(/>/g, '&gt;');
     elReadout.innerHTML = `<span>${safe}</span><span class="led-cursor"></span>`;
@@ -144,7 +144,7 @@ function renderActiveMorsePills() {
     if (!dot && !dash) {
       const end = document.createElement('span');
       end.className = 'end-chip';
-      end.textContent = 'END';
+      end.textContent = 'end';
       end.title = 'No letter continues from here';
       elMorsePills.appendChild(end);
     } else {
@@ -276,7 +276,7 @@ thumbBtn.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try {
     thumbBtn.setPointerCapture(e.pointerId);
-  } catch (_) {}
+  } catch {}
   handleKeyerDown();
 });
 thumbBtn.addEventListener('pointerup', (e) => {
@@ -410,7 +410,7 @@ function stopEncodePlayback() {
   state.isPlayingEncode = false;
   AudioEngine.stopTone();
   btnPlayEncode.classList.remove('stop-mode');
-  playEncodeLabel.textContent = 'Play CW';
+  playEncodeLabel.textContent = 'Play';
   state.inspectLabel = '';
   renderActiveMorsePills();
   clearTreeHighlights();
@@ -483,7 +483,7 @@ async function startEncodePlayback() {
     renderEncodeChars(raw, raw.length);
     state.isPlayingEncode = false;
     btnPlayEncode.classList.remove('stop-mode');
-    playEncodeLabel.textContent = 'Play CW';
+    playEncodeLabel.textContent = 'Play';
     state.inspectLabel = '';
     renderActiveMorsePills();
   }
@@ -508,10 +508,10 @@ btnCopyMorse.addEventListener('click', async () => {
   const label = btnCopyMorse.textContent;
   try {
     await navigator.clipboard.writeText(morse || '·');
-    btnCopyMorse.textContent = 'Copied ✓';
+    btnCopyMorse.textContent = 'Copied';
     btnCopyMorse.classList.add('copied');
-  } catch (_) {
-    btnCopyMorse.textContent = 'Press ⌘C';
+  } catch {
+    btnCopyMorse.textContent = 'Copy failed';
   }
   setTimeout(() => {
     btnCopyMorse.textContent = label;
@@ -565,7 +565,7 @@ function pickNextQuizLetter() {
   elQuizTarget.classList.remove('pop');
   void elQuizTarget.offsetWidth; // reflow to restart the keyframe
   elQuizTarget.classList.add('pop');
-  updateQuizUI('Key this letter on the thumb button or paddles');
+  updateQuizUI('Key this letter');
 }
 
 function updateQuizUI(promptMsg, tone = '') {
@@ -574,19 +574,14 @@ function updateQuizUI(promptMsg, tone = '') {
   elQuizPrompt.textContent = promptMsg;
   elQuizPrompt.classList.toggle('success', tone === 'success');
   elQuizPrompt.classList.toggle('fail', tone === 'fail');
-  if (state.quizBlind) {
-    elQuizHint.textContent = 'HINT HIDDEN (BLIND MODE)';
-    elQuizHint.style.color = 'var(--text-muted)';
-    btnToggleHint.textContent = 'Show Hint';
-  } else {
-    elQuizHint.textContent = codeToMorse(node.code);
-    elQuizHint.style.color = 'var(--root-gold)';
-    btnToggleHint.textContent = 'Blind Mode';
-  }
+  elQuizHint.textContent = state.quizBlind ? 'Hint hidden' : codeToMorse(node.code);
+  elQuizHint.classList.toggle('is-hidden-hint', state.quizBlind);
+  btnToggleHint.textContent = state.quizBlind ? 'Show hint' : 'Hide hint';
+  btnToggleHint.setAttribute('aria-pressed', String(state.quizBlind));
   elQuizStreak.textContent = String(state.quizStreak);
   elQuizBest.textContent = String(state.quizBest);
   elQuizAcc.textContent =
-    state.quizTotal === 0 ? '—' : `${Math.round((state.quizCorrect / state.quizTotal) * 100)}%`;
+    state.quizTotal === 0 ? '–' : `${Math.round((state.quizCorrect / state.quizTotal) * 100)}%`;
 }
 
 function handleQuizSubmission(letter, code) {
@@ -601,7 +596,7 @@ function handleQuizSubmission(letter, code) {
     setAgentState('DECODED', { duration: 0.9 });
     AudioEngine.playChime(true);
     burstAtReadout();
-    updateQuizUI(`Correct! ${letter} decoded cleanly.`, 'success');
+    updateQuizUI(`Correct, that was ${letter}`, 'success');
     setTimeout(() => {
       if (state.mode === 'quiz') pickNextQuizLetter();
     }, 720);
@@ -610,7 +605,7 @@ function handleQuizSubmission(letter, code) {
     clearTreeHighlights();
     setAgentState('ERROR', { duration: 0.95 });
     AudioEngine.playChime(false);
-    updateQuizUI(`You keyed ${letter} — try ${state.quizTarget} again!`, 'fail');
+    updateQuizUI(`You keyed ${letter}. Try ${state.quizTarget} again`, 'fail');
   }
 }
 
@@ -662,6 +657,7 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
       b.setAttribute('aria-selected', String(active));
     });
 
+    document.querySelector('.device').dataset.mode = mode;
     encodePanel.classList.toggle('is-hidden', mode !== 'encode');
     quizPanel.classList.toggle('is-hidden', mode !== 'quiz');
 
@@ -713,18 +709,45 @@ toggleSound.addEventListener('click', () => {
   AudioEngine.setEnabled(state.soundOn);
 });
 
-// Theme Toggle (page chrome only — the device deck stays matte black)
-const btnTheme = document.getElementById('btnTheme');
+// Theme (dark / light) and look (Instrument / Synth). Both are pure CSS:
+// html[data-theme] x html[data-design] pick the token set in main.css.
+const THEME_COLOR = {
+  'instrument:dark': '#0e0e10',
+  'instrument:light': '#eeece6',
+  'synth:dark': '#18181a',
+  'synth:light': '#e2e1dc'
+};
+function syncLookButtons() {
+  const root = document.documentElement;
+  document.querySelectorAll('[data-theme-opt]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.themeOpt === root.dataset.theme));
+  });
+  document.querySelectorAll('[data-design-opt]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.designOpt === root.dataset.design));
+  });
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEME_COLOR[`${root.dataset.design}:${root.dataset.theme}`] || '#0e0e10');
+}
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
-  btnTheme.setAttribute('aria-pressed', String(theme === 'light'));
   try {
     localStorage.setItem('morse-theme', theme);
-  } catch (_) {}
+  } catch {}
+  syncLookButtons();
 }
-btnTheme.addEventListener('click', () => {
-  const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-  applyTheme(next);
+function applyDesign(design) {
+  document.documentElement.setAttribute('data-design', design);
+  try {
+    localStorage.setItem('morse-design', design);
+  } catch {}
+  syncLookButtons();
+  fitBoard();
+}
+document.querySelectorAll('[data-theme-opt]').forEach((b) => {
+  b.addEventListener('click', () => applyTheme(b.dataset.themeOpt));
+});
+document.querySelectorAll('[data-design-opt]').forEach((b) => {
+  b.addEventListener('click', () => applyDesign(b.dataset.designOpt));
 });
 
 // Colour-blind safe palette (rebuilds the board with the new LED colours)
@@ -737,7 +760,7 @@ function setPalette(name, rebuild = true) {
   btnPalette.classList.toggle('on', state.palette === 'contrast');
   try {
     localStorage.setItem('morse-palette', state.palette);
-  } catch (_) {}
+  } catch {}
   if (rebuild) {
     rebuildBoard();
     agent.lastShapeKey = '';
@@ -753,17 +776,25 @@ const wpmSlider = document.getElementById('wpmSlider');
 const wpmValue = document.getElementById('wpmValue');
 wpmSlider.addEventListener('input', () => {
   state.wpm = Number(wpmSlider.value);
-  wpmValue.textContent = `${state.wpm} WPM`;
+  wpmValue.textContent = `${state.wpm} wpm`;
   document.getElementById('settingsWpm').textContent = String(state.wpm);
 });
 
-// Phone toolbar: the settings button opens the toggles + speed slider
+// Settings sheet: opens above the toolbar, closes on an outside tap or Escape
 const toolbar = document.querySelector('.floating-toolbar');
 const btnSettings = document.getElementById('btnSettings');
+const settingsSheet = document.getElementById('settingsSheet');
 function setSettingsOpen(open) {
   toolbar.classList.toggle('settings-open', open);
+  settingsSheet.hidden = !open;
   btnSettings.setAttribute('aria-expanded', String(open));
 }
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !settingsSheet.hidden) {
+    setSettingsOpen(false);
+    btnSettings.focus();
+  }
+});
 btnSettings.addEventListener('click', () => {
   setSettingsOpen(!toolbar.classList.contains('settings-open'));
 });
@@ -900,21 +931,24 @@ function animate(now) {
 const phoneBoard = window.matchMedia('(max-width: 560px)');
 
 /**
- * Phones: shrink the tall board so the KEY row stays above the bottom
- * toolbar, but never below 72% size (letters stay readable; the page
- * scrolls instead on very short screens or with a mode panel open).
+ * Shrink the board so the KEY row stays above the bottom toolbar, but never
+ * below 72% size on the tall phone board or 60% on the wide board (letters
+ * stay readable; the page scrolls instead on very short screens).
  */
-const BOARD_MIN_SCALE = 0.72;
+const BOARD_MIN_SCALE = { portrait: 0.72, landscape: 0.6 };
 function fitBoard() {
   const svg = document.getElementById('pcbSvg');
   svg.style.maxHeight = '';
-  if (!phoneBoard.matches) return;
   const L = getLayout();
-  const svgRect = svg.getBoundingClientRect();
-  const keyerBottom = document.querySelector('.keyer-deck').getBoundingClientRect().bottom + window.scrollY;
-  const nonBoard = keyerBottom - svgRect.height + 14; // card padding below the keyer
-  const available = window.innerHeight - toolbar.offsetHeight - 22 - nonBoard;
-  const minHeight = L.height * BOARD_MIN_SCALE;
+  if (!L) return;
+  const svgHeight = svg.getBoundingClientRect().height;
+  // Everything on the page above and below the board, down to the device's bottom edge
+  const deviceBottom = document.querySelector('.device').getBoundingClientRect().bottom + window.scrollY;
+  const rest = deviceBottom - svgHeight;
+  const toolbarTop = toolbar.querySelector('.toolbar-main').getBoundingClientRect().top;
+  const available = toolbarTop - 8 - rest;
+  // The board's natural height at the current width, times the floor for this board
+  const minHeight = svgHeight * (BOARD_MIN_SCALE[L.mode] || 0.72);
   svg.style.maxHeight = `${Math.round(Math.max(available, minHeight))}px`;
 }
 window.addEventListener('resize', fitBoard);
@@ -938,12 +972,13 @@ function init() {
   let stored = null;
   try {
     stored = localStorage.getItem('morse-theme');
-  } catch (_) {}
+  } catch {}
   if (stored === 'dark' || stored === 'light') applyTheme(stored);
+  syncLookButtons();
 
   try {
     if (localStorage.getItem('morse-palette') === 'contrast') setPalette('contrast', false);
-  } catch (_) {}
+  } catch {}
 
   initPcbInteractions(inspectNode);
   rebuildBoard();
