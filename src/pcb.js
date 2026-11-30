@@ -35,17 +35,18 @@ function makeNodeShape(node, attrs = {}) {
   if (node.type === 'root') {
     // Antenna centred at (0, 0); rotated on the portrait board so its waves
     // point at the empty side instead of along the spine.
+    // Three arcs broadcast in turn (see .ant-arc in main.css).
     const g = el('g', node.rotate ? { ...attrs, transform: `rotate(${node.rotate})` } : attrs);
-    g.appendChild(el('circle', { cx: 0, cy: 0, r: 4.5, fill: attrs.fill || 'currentColor' }));
-    g.appendChild(
-      el('path', {
-        d: 'M-9 -6 A11 11 0 0 1 9 -6 M-14 -10.5 A17.5 17.5 0 0 1 14 -10.5 M0 4.5 V12',
-        fill: 'none',
-        stroke: attrs.fill || attrs.stroke || 'currentColor',
-        'stroke-width': 2.5,
-        'stroke-linecap': 'round'
-      })
-    );
+    const ink = attrs.fill || attrs.stroke || 'currentColor';
+    const line = { fill: 'none', stroke: ink, 'stroke-width': 2.5, 'stroke-linecap': 'round' };
+    g.appendChild(el('path', { ...line, d: 'M0 4.5 V12' }));
+    g.appendChild(el('circle', { class: 'ant-core', cx: 0, cy: 0, r: 4.5, fill: attrs.fill || 'currentColor' }));
+    const arcs = [
+      'M-6.6 -4.95 A8.25 8.25 0 0 1 6.6 -4.95',
+      'M-11.6 -8.7 A14.5 14.5 0 0 1 11.6 -8.7',
+      'M-16.6 -12.45 A20.75 20.75 0 0 1 16.6 -12.45'
+    ];
+    arcs.forEach((d, i) => g.appendChild(el('path', { ...line, d, class: `ant-arc ant-arc-${i + 1}` })));
     return g;
   }
   if (node.type === 'dot') return el('circle', { cx: 0, cy: 0, r: 9.5, ...attrs });

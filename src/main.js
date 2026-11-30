@@ -47,11 +47,31 @@ function storeSet(key, val) {
   }
 }
 
+// Haptics: vibrate() on Android. iOS Safari has no vibrate(), but toggling a
+// native switch input gives a light haptic tick (iOS 18+), so touch devices
+// without vibrate() use a hidden one.
+const coarsePointer = window.matchMedia('(pointer: coarse)');
+let iosHapticLabel = null;
+
 function buzz(pattern) {
   try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    if (typeof navigator.vibrate === 'function') {
       navigator.vibrate(pattern);
+      return;
     }
+    if (!coarsePointer.matches) return;
+    if (!iosHapticLabel) {
+      iosHapticLabel = document.createElement('label');
+      iosHapticLabel.setAttribute('aria-hidden', 'true');
+      iosHapticLabel.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.setAttribute('switch', '');
+      input.tabIndex = -1;
+      iosHapticLabel.appendChild(input);
+      document.body.appendChild(iosHapticLabel);
+    }
+    iosHapticLabel.click();
   } catch {
     /* haptics unavailable */
   }
@@ -107,6 +127,21 @@ function getTimings() {
     playLetterGap: Math.max(220, dotUnit * 3.4),
     playWordGap: Math.max(420, dotUnit * 6.5)
   };
+}
+
+// Antenna on the board: broadcasts faster and in the signal colour while a
+// tone is on. `ms` = 0 keeps it on until txOff().
+const pcbSvgEl = document.getElementById('pcbSvg');
+let txTimer = 0;
+function txOn(sym, ms = 0) {
+  clearTimeout(txTimer);
+  pcbSvgEl.classList.add('is-tx');
+  pcbSvgEl.dataset.tx = sym === '-' ? 'dash' : 'dot';
+  if (ms) txTimer = setTimeout(txOff, ms);
+}
+function txOff() {
+  clearTimeout(txTimer);
+  pcbSvgEl.classList.remove('is-tx');
 }
 
 function isIdle() {
@@ -281,6 +316,7 @@ function handleKeyerDown() {
   thumbBtn.classList.remove('phase-dash');
   elStripLamp.classList.remove('is-tx-dash');
   AudioEngine.startTone(680);
+  txOn('.');
   buzz(10);
 
   if (state.currentCode) {
@@ -304,6 +340,7 @@ function handleKeyerUp() {
   elStripLamp.classList.remove('is-tx-dash');
   elKeyHoldFill.style.transform = 'scaleX(0)';
   AudioEngine.stopTone();
+  txOff();
 
   const { dashThreshold } = getTimings();
   const sym = heldMs >= dashThreshold ? '-' : '.';
@@ -338,6 +375,7 @@ function tapPaddle(sym, btnEl) {
     elStripLamp.classList.remove('is-tx-dash');
   }, 130);
   AudioEngine.playBeep(sym === '.' ? playDot : playDash, 680);
+  txOn(sym, sym === '.' ? playDot : playDash);
   buzz(sym === '.' ? 12 : 26);
   inputSymbol(sym);
 }
@@ -439,6 +477,7 @@ async function inspectNode(node, { audioOnly = false } = {}) {
 
     if (!audioOnly) highlightPathForCode(prefix, true);
     AudioEngine.playBeep(dur, 680);
+    txOn(sym, dur);
     setAgentState('KEYING', {
       color: sym === '.' ? COLORS.dot : COLORS.dash,
       gazeX: sym === '.' ? 2.2 : -2.2,
@@ -467,27 +506,117 @@ async function inspectNode(node, { audioOnly = false } = {}) {
 const encodeInput = document.getElementById('encodeInput');
 const btnPlayEncode = document.getElementById('btnPlayEncode');
 const playEncodeLabel = document.getElementById('playEncodeLabel');
-const encodeLiveChars = document.getElementById('encodeLiveChars');
-const encodeMorsePreview = document.getElementById('encodeMorsePreview');
+const encodeTape = document.getElementById('encodeTape');
 
-function renderEncodePreview(text) {
-  const morse = textToMorse(text);
-  encodeMorsePreview.textContent = morse ? morse.replace(/\./g, '·').replace(/-/g, '—') : '';
+const ENCODE_MAX = Number(encodeInput.maxLength) || 32;
+const encodeCount = document.getElementById('encodeCount');
+let encodeNoteTimer = 0;
+
+function updateEncodeCount() {
+  if (encodeCount.classList.contains('is-note')) return;
+  const n = encodeInput.value.length;
+  encodeCount.textContent = `${n}/${ENCODE_MAX}`;
+  encodeCount.classList.toggle('is-full', n >= ENCODE_MAX);
 }
 
+// Show a short note in place of the counter, then go back to the count.
+function flashEncodeNote(text, tone = 'warn') {
+  if (!text) return;
+  clearTimeout(encodeNoteTimer);
+  encodeCount.textContent = text;
+  encodeCount.classList.add('is-note');
+  encodeCount.classList.toggle('is-ok', tone === 'ok');
+  encodeNoteTimer = setTimeout(() => {
+    encodeCount.classList.remove('is-note', 'is-ok');
+    updateEncodeCount();
+  }, 1600);
+}
+
+// Long messages: first shrink the cells; if they still overflow, the tape
+// scrolls and fades at the edge that has more letters.
+function fitEncodeTape() {
+  encodeTape.classList.remove('is-compact');
+  if (encodeTape.scrollWidth > encodeTape.clientWidth + 1) encodeTape.classList.add('is-compact');
+  updateTapeFades();
+}
+
+// Sideways-scrolling rows (tape, presets): fade the edge that has more,
+// and let a vertical mouse wheel scroll them sideways.
+function updateScrollFades(el) {
+  const max = el.scrollWidth - el.clientWidth;
+  el.classList.toggle('fade-l', max > 1 && el.scrollLeft > 2);
+  el.classList.toggle('fade-r', max > 1 && el.scrollLeft < max - 2);
+}
+function makeSideScroller(el) {
+  el.addEventListener('scroll', () => updateScrollFades(el), { passive: true });
+  el.addEventListener(
+    'wheel',
+    (e) => {
+      if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      el.scrollLeft += e.deltaY;
+    },
+    { passive: false }
+  );
+}
+const updateTapeFades = () => updateScrollFades(encodeTape);
+makeSideScroller(encodeTape);
+window.addEventListener('resize', fitEncodeTape);
+
+// Draw the message as a tape of letter cells. `activeIdx` is the letter
+// being played (cells before it are done); -1 = not playing.
 function renderEncodeChars(text, activeIdx = -1) {
-  encodeLiveChars.innerHTML = '';
   const clean = text.toUpperCase().replace(/[^A-Z ]/g, '');
+  encodeTape.innerHTML = '';
+  encodeTape.setAttribute('aria-label', clean.trim() ? `Morse: ${textToMorse(clean)}` : 'Morse code preview, empty');
+  if (!clean.trim()) {
+    const empty = document.createElement('span');
+    empty.className = 'tape-empty';
+    empty.textContent = 'type a message to see its morse';
+    encodeTape.appendChild(empty);
+    fitEncodeTape();
+    return;
+  }
+  let activeCell = null;
+  const wasCompact = encodeTape.classList.contains('is-compact');
   for (let i = 0; i < clean.length; i++) {
     const ch = clean[i];
-    const span = document.createElement('span');
-    span.className = 'encode-char';
-    if (i < activeIdx) span.classList.add('done');
-    if (i === activeIdx) span.classList.add('active');
-    span.textContent = ch === ' ' ? '␣' : ch;
-    encodeLiveChars.appendChild(span);
+    const cell = document.createElement('span');
+    if (ch === ' ') {
+      cell.className = 'tape-cell tape-gap';
+      cell.textContent = '/';
+    } else {
+      cell.className = 'tape-cell';
+      const letter = document.createElement('b');
+      letter.textContent = ch;
+      const syms = document.createElement('span');
+      syms.className = 'tape-syms';
+      appendSymbolChips(syms, NODE_BY_ID[ch].code);
+      cell.append(letter, syms);
+    }
+    if (activeIdx >= 0 && i < activeIdx) cell.classList.add('done');
+    if (i === activeIdx) {
+      cell.classList.add('active');
+      activeCell = cell;
+    }
+    encodeTape.appendChild(cell);
   }
-  renderEncodePreview(clean);
+  // Re-measure only when the message changes, not on every played letter.
+  if (activeIdx < 0) fitEncodeTape();
+  else encodeTape.classList.toggle('is-compact', wasCompact);
+
+  // Keep the playing letter in view without scrolling the page.
+  if (activeCell) {
+    const left = activeCell.offsetLeft; // tape is position: relative
+    const right = left + activeCell.offsetWidth;
+    if (left < encodeTape.scrollLeft + 8) encodeTape.scrollLeft = left - 8;
+    else if (right > encodeTape.scrollLeft + encodeTape.clientWidth - 8) {
+      encodeTape.scrollLeft = right - encodeTape.clientWidth + 8;
+    }
+  } else if (activeIdx < 0) {
+    encodeTape.scrollLeft = 0;
+  }
+  updateTapeFades();
 }
 
 function stopEncodePlayback() {
@@ -504,7 +633,11 @@ function stopEncodePlayback() {
 
 async function startEncodePlayback() {
   const raw = encodeInput.value.toUpperCase().replace(/[^A-Z ]/g, '').trim();
-  if (!raw) return;
+  if (!raw) {
+    flashEncodeNote('type a message first');
+    encodeInput.focus();
+    return;
+  }
 
   stopEncodePlayback();
   state.currentCode = '';
@@ -546,6 +679,7 @@ async function startEncodePlayback() {
 
       highlightPathForCode(prefix, true);
       AudioEngine.playBeep(dur, 680);
+      txOn(sym, dur);
       setAgentState('KEYING', {
         color: sym === '.' ? COLORS.dot : COLORS.dash,
         gazeX: sym === '.' ? 2.4 : -2.4,
@@ -582,7 +716,23 @@ btnPlayEncode.addEventListener('click', () => {
   }
 });
 
+// Only letters and single spaces are kept; anything else is dropped with a
+// short note in the counter, so the field never silently ignores a key.
+encodeInput.addEventListener('beforeinput', (e) => {
+  if (!e.inputType.startsWith('insert')) return;
+  const selected = encodeInput.selectionEnd - encodeInput.selectionStart;
+  if (encodeInput.value.length - selected >= ENCODE_MAX) flashEncodeNote(`${ENCODE_MAX} letters max`);
+});
 encodeInput.addEventListener('input', () => {
+  const v = encodeInput.value;
+  const cleaned = v.replace(/[^a-zA-Z ]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '');
+  if (cleaned !== v) {
+    const caret = Math.max(0, (encodeInput.selectionStart ?? cleaned.length) - (v.length - cleaned.length));
+    encodeInput.value = cleaned;
+    encodeInput.setSelectionRange(caret, caret);
+    flashEncodeNote(/[^a-zA-Z ]/.test(v) ? 'letters a–z only' : '');
+  }
+  updateEncodeCount();
   if (!state.isPlayingEncode) renderEncodeChars(encodeInput.value, -1);
 });
 
@@ -595,28 +745,92 @@ encodeInput.addEventListener('keydown', (e) => {
 });
 
 const btnCopyMorse = document.getElementById('btnCopyMorse');
+let copyTimer = 0;
 btnCopyMorse.addEventListener('click', async () => {
   const morse = textToMorse(encodeInput.value);
-  const label = 'Copy Morse';
-  try {
-    await navigator.clipboard.writeText(morse || '·');
-    btnCopyMorse.textContent = 'Copied';
-    btnCopyMorse.classList.add('copied');
-  } catch {
-    btnCopyMorse.textContent = 'Copy failed';
+  if (!morse) {
+    flashEncodeNote('nothing to copy');
+    return;
   }
-  setTimeout(() => {
-    btnCopyMorse.textContent = label;
+  clearTimeout(copyTimer);
+  try {
+    await navigator.clipboard.writeText(morse);
+    btnCopyMorse.classList.add('copied');
+    btnCopyMorse.setAttribute('aria-label', 'Copied');
+    flashEncodeNote('morse copied', 'ok');
+  } catch {
+    flashEncodeNote('copy failed');
+  }
+  copyTimer = setTimeout(() => {
     btnCopyMorse.classList.remove('copied');
+    btnCopyMorse.setAttribute('aria-label', 'Copy the Morse pattern');
   }, 1400);
 });
+
+const presetRow = document.getElementById('presetRow');
+makeSideScroller(presetRow);
+window.addEventListener('resize', () => updateScrollFades(presetRow));
 
 document.querySelectorAll('[data-preset]').forEach((chip) => {
   chip.addEventListener('click', () => {
     encodeInput.value = chip.dataset.preset;
+    // Say what it means; hover titles do not exist on touch screens.
+    const meaning = chip.dataset.meaning;
+    if (meaning && meaning.toLowerCase() !== chip.dataset.preset.toLowerCase()) flashEncodeNote(meaning, 'ok');
+    else updateEncodeCount();
     renderEncodeChars(encodeInput.value, -1);
     startEncodePlayback();
   });
+});
+
+// "?" key: a glossary of the presets (built from the preset keys, so the two
+// never drift apart). Tapping an entry plays it, like its preset key.
+const btnPresetHelp = document.getElementById('btnPresetHelp');
+const presetGlossary = document.getElementById('presetGlossary');
+const glossaryList = document.getElementById('glossaryList');
+
+for (const chip of document.querySelectorAll('[data-preset]')) {
+  const word = chip.dataset.preset;
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'glossary-row';
+  const name = document.createElement('b');
+  name.textContent = word;
+  const pill = document.createElement('span');
+  pill.className = 'glossary-pill';
+  pill.setAttribute('aria-hidden', 'true');
+  [...word].forEach((ch, i) => {
+    if (i) pill.appendChild(Object.assign(document.createElement('i'), { className: 'glossary-sep' }));
+    appendSymbolChips(pill, NODE_BY_ID[ch].code);
+  });
+  const meaning = document.createElement('span');
+  meaning.className = 'glossary-meaning';
+  meaning.textContent = chip.dataset.meaning || 'plain word';
+  row.append(name, pill, meaning);
+  row.setAttribute('aria-label', `${word}: ${meaning.textContent}. Play it.`);
+  row.addEventListener('click', () => {
+    setGlossaryOpen(false);
+    chip.click();
+  });
+  glossaryList.appendChild(row);
+}
+
+function setGlossaryOpen(open) {
+  presetGlossary.hidden = !open;
+  btnPresetHelp.setAttribute('aria-expanded', String(open));
+  if (open) glossaryList.querySelector('.glossary-row')?.focus({ preventScroll: true });
+}
+btnPresetHelp.addEventListener('click', () => setGlossaryOpen(presetGlossary.hidden));
+document.addEventListener('pointerdown', (e) => {
+  if (!presetGlossary.hidden && !presetGlossary.contains(e.target) && !btnPresetHelp.contains(e.target)) {
+    setGlossaryOpen(false);
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !presetGlossary.hidden) {
+    setGlossaryOpen(false);
+    btnPresetHelp.focus();
+  }
 });
 
 /* =======================================================================
@@ -679,6 +893,7 @@ function updateQuizUI(promptMsg, tone = '') {
   btnToggleHint.textContent = state.quizBlind ? 'Show hint' : 'Hide hint';
   btnToggleHint.setAttribute('aria-pressed', String(state.quizBlind));
   elQuizStreak.textContent = String(state.quizStreak);
+  elQuizStreak.classList.toggle('is-hot', state.quizStreak > 0);
   elQuizBest.textContent = String(state.quizBest);
   // Show the precision beacon reticle on the board unless the hint is hidden
   setTarget(state.mode === 'quiz' && !state.quizBlind ? state.quizTarget : null);
@@ -780,8 +995,10 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
     }
 
     if (mode !== 'quiz') setTarget(null);
+    if (mode !== 'encode') setGlossaryOpen(false);
     if (mode === 'encode') {
       renderEncodeChars(encodeInput.value, -1);
+      updateScrollFades(presetRow);
     } else if (mode === 'quiz') {
       pickNextQuizLetter();
     }
@@ -885,29 +1102,120 @@ btnPalette.addEventListener('click', () => {
   setPalette(state.palette === 'contrast' ? 'classic' : 'contrast');
 });
 
-// WPM Speed Slider
-const wpmSlider = document.getElementById('wpmSlider');
-const wpmValue = document.getElementById('wpmValue');
+// Speed: horizontal thumbwheel (drag, scroll wheel or arrow keys)
+const WPM_MIN = 8;
+const WPM_MAX = 26;
+const WHEEL_STEP_PX = 14; // drag distance per wpm step
+const wpmWheel = document.getElementById('wpmWheel');
 const wpmTimingMeta = document.getElementById('wpmTimingMeta');
 const settingsWpm = document.getElementById('settingsWpm');
+let wheelRibOffset = 0;
 
 function applyWpm(wpm) {
-  const clamped = Math.max(8, Math.min(26, Number(wpm) || 14));
+  const clamped = Math.max(WPM_MIN, Math.min(WPM_MAX, Math.round(Number(wpm)) || 14));
   state.wpm = clamped;
-  wpmSlider.value = String(clamped);
-  wpmValue.textContent = `${clamped} wpm`;
   settingsWpm.textContent = String(clamped);
-  wpmTimingMeta.textContent = `dash ${getTimings().dashThreshold} ms`;
+  wpmWheel.setAttribute('aria-valuenow', String(clamped));
+  wpmWheel.setAttribute('aria-valuetext', `${clamped} words per minute`);
+  wpmTimingMeta.textContent = String(getTimings().dashThreshold);
   storeSet('morse-wpm', clamped);
 }
-wpmSlider.addEventListener('input', () => applyWpm(wpmSlider.value));
+
+function spinWheel(px) {
+  wheelRibOffset += px;
+  wpmWheel.style.setProperty('--rib', `${wheelRibOffset.toFixed(1)}px`);
+}
+
+function stepWpm(delta) {
+  const before = state.wpm;
+  applyWpm(state.wpm + delta);
+  if (state.wpm !== before) {
+    AudioEngine.playTick();
+    buzz(6);
+  } else if (!wpmWheel.classList.contains('at-limit')) {
+    // End stop: one duller click and a firmer pulse, not one per pixel.
+    AudioEngine.playTick(true);
+    buzz(18);
+    wpmWheel.classList.add('at-limit');
+    setTimeout(() => wpmWheel.classList.remove('at-limit'), 160);
+  }
+}
+
+{
+  let dragX = null;
+  let carry = 0;
+  wpmWheel.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    dragX = e.clientX;
+    carry = 0;
+    wpmWheel.classList.add('is-dragging');
+    try {
+      wpmWheel.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore capture errors */
+    }
+  });
+  wpmWheel.addEventListener('pointermove', (e) => {
+    if (dragX === null) return;
+    const dx = e.clientX - dragX;
+    dragX = e.clientX;
+    // Ribs stop moving at the ends so the wheel feels like it hits a stop.
+    const atMin = state.wpm <= WPM_MIN && dx < 0;
+    const atMax = state.wpm >= WPM_MAX && dx > 0;
+    if (!atMin && !atMax) spinWheel(dx);
+    carry += dx;
+    while (Math.abs(carry) >= WHEEL_STEP_PX) {
+      const dir = Math.sign(carry);
+      stepWpm(dir);
+      carry -= dir * WHEEL_STEP_PX;
+    }
+  });
+  const end = () => {
+    dragX = null;
+    wpmWheel.classList.remove('is-dragging');
+  };
+  wpmWheel.addEventListener('pointerup', end);
+  wpmWheel.addEventListener('pointercancel', end);
+
+  let wheelCarry = 0;
+  wpmWheel.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY;
+      wheelCarry += d;
+      spinWheel(Math.max(-WHEEL_STEP_PX, Math.min(WHEEL_STEP_PX, d * 0.5)));
+      while (Math.abs(wheelCarry) >= 30) {
+        const dir = Math.sign(wheelCarry);
+        stepWpm(dir);
+        wheelCarry -= dir * 30;
+      }
+    },
+    { passive: false }
+  );
+
+  wpmWheel.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 4, PageDown: -4 }[e.key];
+    if (step) {
+      spinWheel(step * WHEEL_STEP_PX);
+      stepWpm(step);
+    } else if (e.key === 'Home') {
+      applyWpm(WPM_MIN);
+    } else if (e.key === 'End') {
+      applyWpm(WPM_MAX);
+    } else {
+      return;
+    }
+    // Keep the global keyer shortcuts (arrows = dash / dot) out of it.
+    e.preventDefault();
+    e.stopPropagation();
+  });
+}
 
 // Settings sheet open/close
-const toolbar = document.querySelector('.floating-toolbar');
 const btnSettings = document.getElementById('btnSettings');
 const settingsSheet = document.getElementById('settingsSheet');
 function setSettingsOpen(open) {
-  toolbar.classList.toggle('settings-open', open);
   settingsSheet.hidden = !open;
   btnSettings.setAttribute('aria-expanded', String(open));
 }
@@ -918,10 +1226,10 @@ document.addEventListener('keydown', (e) => {
   }
 });
 btnSettings.addEventListener('click', () => {
-  setSettingsOpen(!toolbar.classList.contains('settings-open'));
+  setSettingsOpen(settingsSheet.hidden);
 });
 document.addEventListener('pointerdown', (e) => {
-  if (!toolbar.contains(e.target)) setSettingsOpen(false);
+  if (!settingsSheet.contains(e.target) && !btnSettings.contains(e.target)) setSettingsOpen(false);
 });
 
 // Readout Backspace, Space & Clear Buttons
@@ -973,6 +1281,7 @@ function animate(now) {
         thumbBtn.classList.remove('phase-dot');
         thumbBtn.classList.add('phase-dash');
         elStripLamp.classList.add('is-tx-dash');
+        txOn('-');
         buzz(16);
       }
       if (state.pendingSym !== '-') {
@@ -1040,7 +1349,7 @@ function animate(now) {
    9. BOARD LAYOUT — wide board on tablets/desktops, tall board on phones
    ======================================================================= */
 const phoneBoard = window.matchMedia('(max-width: 560px)');
-const BOARD_MIN_SCALE = { portrait: 0.72, landscape: 0.6 };
+const BOARD_MIN_SCALE = { portrait: 0.52, landscape: 0.6 }; // smallest the board may shrink to fit the screen
 
 function fitBoard() {
   const svg = document.getElementById('pcbSvg');
@@ -1050,8 +1359,7 @@ function fitBoard() {
   const svgHeight = svg.getBoundingClientRect().height;
   const deviceBottom = document.querySelector('.device').getBoundingClientRect().bottom + window.scrollY;
   const rest = deviceBottom - svgHeight;
-  const toolbarTop = toolbar.querySelector('.toolbar-main').getBoundingClientRect().top;
-  const available = toolbarTop - 10 - rest;
+  const available = window.innerHeight - 12 - rest;
   const minHeight = svgHeight * (BOARD_MIN_SCALE[L.mode] || 0.72);
   svg.style.maxHeight = `${Math.round(Math.max(available, minHeight))}px`;
 }
@@ -1101,6 +1409,7 @@ function init() {
   phoneBoard.addEventListener('change', rebuildBoard);
   renderReadout();
   renderEncodeChars(encodeInput.value, -1);
+  updateEncodeCount();
   lastFrameTime = performance.now();
   requestAnimationFrame(animate);
 

@@ -132,6 +132,8 @@ html[data-theme='light'] {
 
   --switch-off: #b5b5af;
   --kbd-bg: #f1f1ed;
+  --tray: #cacac5;
+  --tray-shadow: inset 0 1px 2px rgba(30, 30, 25, 0.18);
 }
 
 /* ---------- Dark theme: anodised graphite ---------- */
@@ -181,6 +183,8 @@ html[data-theme='dark'] {
 
   --switch-off: #474744;
   --kbd-bg: #2f2f2d;
+  --tray: #171716;
+  --tray-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
 }
 
 /* ---------- Colour-blind safe LED palette (blue / amber) ---------- */
@@ -228,7 +232,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 12px calc(88px + env(safe-area-inset-bottom));
+  padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
   background-image: radial-gradient(ellipse 120% 70% at 50% 0%, var(--page) 40%, var(--page-2) 100%);
   background-attachment: fixed;
   transition: background-color var(--t-med) var(--ease);
@@ -259,6 +263,7 @@ button {
    THE DEVICE BODY
    ========================================================================= */
 .device {
+  position: relative;
   width: 100%;
   background: linear-gradient(180deg, var(--body-top), var(--body) 120px);
   border-radius: var(--r-device);
@@ -774,31 +779,94 @@ html[data-theme='dark'] .strip-btn .i-moon {
   pointer-events: none;
 }
 
-/* Keyer guide: printed instructions, centred in the slot */
-.keyer-guide {
-  justify-content: center;
-  gap: 10px;
-  font: 500 12px/1.5 var(--font-mono);
-  text-transform: lowercase;
-  color: var(--body-text-2);
+/* Keyer guide: three printed cells on one shared grid. Each card is a
+   subgrid of the same rows (spacer / heading / screen / text / spacer), so
+   headings, black screens and text sit on the same lines in every card.
+   The keyboard card is the wide one on desktop and tablet; phones hide it. */
+.mode-slot > .keyer-guide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  grid-template-rows: 1fr auto auto auto 1fr;
+  column-gap: 8px;
+  row-gap: 12px;
 }
 
-.guide-item {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
+.guide-cell {
+  grid-row: 1 / -1;
+  display: grid;
+  grid-template-rows: subgrid;
+  justify-items: start;
+  min-width: 0;
+  padding: 2px 16px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--cap) 45%, transparent);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .guide-tag {
-  flex-shrink: 0;
-  width: 52px;
-  padding: 3px 0;
-  border-radius: 3px;
-  text-align: center;
-  font: 700 10px/1 var(--font-mono);
-  letter-spacing: 0.04em;
-  background: var(--sel);
-  color: var(--sel-ink);
+  grid-row: 2;
+  align-self: end;
+}
+
+.guide-pill,
+.guide-keys {
+  grid-row: 3;
+  align-self: center;
+}
+
+.guide-text {
+  grid-row: 4;
+  align-self: start;
+}
+
+.guide-tag {
+  font: 700 11px/14px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: lowercase;
+  color: var(--body-text-3);
+}
+
+/* Same height as the keycaps, so every card's screen row is one line */
+.guide-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 5px;
+  background: var(--well);
+  color: var(--well-text-2);
+  font: 600 14px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.guide-pill .sym-chip.dot {
+  width: 10px;
+  height: 10px;
+}
+
+.guide-pill .sym-chip.dash {
+  width: 24px;
+  height: 10px;
+  border-radius: 5px;
+}
+
+.guide-pill b {
+  color: var(--well-text);
+  font-weight: 700;
+  margin-left: 6px;
+}
+
+.guide-pill b:first-child {
+  margin-left: 0;
+}
+
+.guide-text {
+  text-wrap: balance;
+  font: 500 13px/20px var(--font-mono);
+  text-transform: lowercase;
+  color: var(--body-text-2);
 }
 
 .keyer-guide .c-dot {
@@ -811,13 +879,57 @@ html[data-theme='dark'] .strip-btn .i-moon {
   font-weight: 600;
 }
 
-.keyer-guide kbd {
-  font: 600 10px/1 var(--font-mono);
-  padding: 2px 5px;
-  border-radius: 3px;
+/* Keyboard card: keycaps on the screen row, their actions on the text row.
+   The keys span both rows as a subgrid, filled column by column. */
+.guide-keys {
+  grid-row: 3 / 5;
+  align-self: stretch;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-auto-flow: column;
+  column-gap: 12px;
+}
+
+.gk {
+  display: contents;
+}
+
+.gk kbd {
+  align-self: center;
+  justify-self: center;
+}
+
+.gk small {
+  align-self: start;
+  justify-self: center;
+}
+
+.gk kbd {
+  min-width: 40px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  display: inline-grid;
+  place-items: center;
+  font: 600 14px/1 var(--font-mono);
   background: var(--kbd-bg);
   color: var(--cap-text);
-  box-shadow: inset 0 0 0 1px var(--cap-line), 0 1px 0 var(--cap-edge);
+  box-shadow:
+    inset 0 0 0 1px var(--cap-line),
+    inset 0 1px 0 var(--cap-hi),
+    0 2px 0 var(--cap-edge),
+    var(--cap-shadow);
+}
+
+.gk kbd.gk-wide {
+  min-width: 84px;
+  font-size: 13px;
+}
+
+.gk small {
+  font: 600 13px/20px var(--font-mono);
+  text-transform: lowercase;
+  color: var(--body-text-2);
 }
 
 .hint-touch {
@@ -840,12 +952,61 @@ html[data-theme='dark'] .strip-btn .i-moon {
   gap: 8px;
 }
 
-/* The message field is a strip of OLED */
-.encode-input {
+/* The message field is a strip of OLED, with a letter counter inside */
+.encode-field {
+  position: relative;
   flex: 1;
   min-width: 0;
+  display: flex;
+}
+
+.encode-count {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  font: 600 11px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--well-text-3);
+  transition: color var(--t-fast) var(--ease);
+}
+
+.encode-count.is-full {
+  color: var(--orange);
+}
+
+/* A note can be wider than the count: give it a screen backing that fades
+   in from the left, so it never sits on top of the typed text */
+.encode-count.is-note {
+  max-width: calc(100% - 24px);
+  padding: 6px 0 6px 22px;
+  background: linear-gradient(90deg, transparent, var(--well) 18px);
+  color: var(--orange);
+  animation: noteIn var(--t-med) var(--ease);
+}
+
+.encode-count.is-ok {
+  color: var(--screen-dot-ink);
+}
+
+@keyframes noteIn {
+  from {
+    opacity: 0;
+    transform: translateY(-50%) translateX(4px);
+  }
+}
+
+.encode-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
   height: 44px;
-  padding: 0 14px;
+  padding: 0 64px 0 14px;
   border: 0;
   border-radius: var(--r-ctl);
   background: var(--well);
@@ -946,9 +1107,158 @@ html[data-theme='dark'] .strip-btn .i-moon {
     transform var(--t-fast) var(--ease);
 }
 
+/* Grow to fill the row when there is room; never shrink below the label */
 .chip[data-preset] {
+  flex: 1 0 auto;
+  padding: 0 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+/* Presets: one row on every screen. It scrolls sideways when the keys do
+   not fit (phones), so the panel never grows taller. The padding keeps the
+   keys' bottom edge and shadow inside the scroll box. */
+.preset-row {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
+  padding: 1px 1px 4px;
+  margin-bottom: -4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.preset-row::-webkit-scrollbar {
+  display: none;
+}
+
+/* The presets row never wraps: the "?" key stays at its end on every screen */
+#encodePanel {
+  position: relative;
+}
+
+#encodePanel .panel-row {
+  flex-wrap: nowrap;
+}
+
+.preset-help {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  font: 700 15px/1 var(--font-mono);
+}
+
+/* Glossary card: opens just below the presets row, over the LED board,
+   where there is room on every screen */
+.glossary {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: calc(100% + 10px);
+  z-index: var(--z-sheet);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(70vh, 400px);
+  padding: 12px;
+  background: linear-gradient(180deg, var(--body-top), var(--body));
+  border-radius: var(--r-bar);
+  box-shadow:
+    inset 0 1px 0 var(--body-hi),
+    inset 0 0 0 1px var(--body-line),
+    var(--device-shadow);
+  animation: panelIn var(--t-med) var(--ease);
+}
+
+.glossary[hidden] {
+  display: none;
+}
+
+.glossary-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.glossary-hint {
+  font: 500 11px/1 var(--font-mono);
+  color: var(--body-text-3);
+}
+
+/* Two columns on desktop and tablet, one on phones */
+.glossary-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* One entry: word and its Morse (on a small screen) on top, the meaning
+   underneath; the fixed word column keeps every entry's edges aligned */
+.glossary-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  grid-template-areas: 'word pill' 'word meaning';
+  align-items: center;
+  column-gap: 10px;
+  row-gap: 6px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--cap);
+  color: var(--cap-text);
+  text-align: left;
+  box-shadow:
+    inset 0 0 0 1px var(--cap-line),
+    inset 0 1px 0 var(--cap-hi),
+    0 1px 0 var(--cap-edge);
+  transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+
+.glossary-row:active {
+  transform: translateY(1px);
+}
+
+.glossary-row b {
+  grid-area: word;
+  font: 700 12px/1 var(--font-mono);
+  letter-spacing: 0.06em;
+}
+
+.glossary-pill {
+  grid-area: pill;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: var(--well);
+}
+
+.glossary-pill .sym-chip.dot {
+  width: 6px;
+  height: 6px;
+}
+
+.glossary-pill .sym-chip.dash {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.glossary-sep {
+  width: 6px;
+}
+
+.glossary-meaning {
+  grid-area: meaning;
+  font: 500 12px/1.3 var(--font-mono);
+  color: var(--body-text-2);
 }
 
 .chip.active {
@@ -972,67 +1282,193 @@ html[data-theme='dark'] .strip-btn .i-moon {
   transform: translateY(1px);
 }
 
-.encode-live-wrap {
+/* Tape: a black screen with one cell per letter, its dots and dashes
+   underneath, in the same symbol language as the quiz hint. The copy key
+   sits at its right edge, like the keys in the readout screen. */
+/* Sits closer to the message field than to the presets: field + tape read
+   as one unit */
+.encode-screen {
+  margin-top: -5px;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 6px;
-}
-
-.encode-live-chars {
-  display: flex;
-  gap: 3px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  font: 600 13px/1 var(--font-mono);
-}
-
-.encode-live-chars::-webkit-scrollbar {
-  display: none;
-}
-
-.encode-live-chars:empty {
-  display: none;
-}
-
-.encode-char {
-  min-width: 24px;
-  height: 26px;
-  flex-shrink: 0;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 4px;
-  color: var(--well-text-3);
+  padding: 6px;
+  border-radius: var(--r-ctl);
   background: var(--well);
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+  box-shadow: var(--well-shadow), 0 0 0 1px var(--body-line);
 }
 
-.encode-char.done {
+.encode-screen .cap-sm {
+  flex-shrink: 0;
+  background: var(--scap);
+  color: var(--scap-text);
+  box-shadow: inset 0 0 0 1px var(--scap-line), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.encode-screen .cap-sm:active {
+  box-shadow: inset 0 0 0 1px var(--scap-line);
+}
+
+.encode-screen .cap-sm .i-check,
+.encode-screen .cap-sm.copied .i-copy {
+  display: none;
+}
+
+.encode-screen .cap-sm.copied .i-check {
+  display: block;
+}
+
+.encode-screen .cap-sm.copied {
   color: var(--screen-dot-ink);
 }
 
-.encode-char.active {
-  color: var(--on-orange);
-  background: var(--orange);
-}
-
-.encode-morse-preview {
-  font: 500 12px/1.4 var(--font-mono);
-  letter-spacing: 0.08em;
-  color: var(--body-text-3);
-  white-space: nowrap;
+.encode-tape {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  height: 50px;
   overflow-x: auto;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
 
-.encode-morse-preview::-webkit-scrollbar {
+/* More letters off one side: fade that edge (tape and preset row) */
+.preset-row.fade-r,
+.encode-tape.fade-r {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+}
+
+.preset-row.fade-l,
+.encode-tape.fade-l {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px);
+  mask-image: linear-gradient(90deg, transparent, #000 36px);
+}
+
+.preset-row.fade-l.fade-r,
+.encode-tape.fade-l.fade-r {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+}
+
+/* Long messages: smaller cells so more fit before the tape scrolls */
+.encode-tape.is-compact {
+  gap: 3px;
+}
+
+.encode-tape.is-compact .tape-cell {
+  min-width: 24px;
+  padding: 4px 5px;
+  gap: 6px;
+}
+
+.encode-tape.is-compact .tape-cell b {
+  font-size: 14px;
+}
+
+.encode-tape.is-compact .tape-syms {
+  gap: 2px;
+}
+
+.encode-tape.is-compact .tape-syms .sym-chip.dot {
+  width: 4px;
+  height: 4px;
+}
+
+.encode-tape.is-compact .tape-syms .sym-chip.dash {
+  width: 10px;
+  height: 4px;
+  border-radius: 2px;
+}
+
+.encode-tape.is-compact .tape-gap {
+  min-width: 12px;
+}
+
+.encode-tape::-webkit-scrollbar {
   display: none;
 }
 
-.encode-morse-preview:empty {
-  display: none;
+.tape-empty {
+  align-self: center;
+  padding: 0 6px;
+  font: 500 12px/1 var(--font-mono);
+  color: var(--well-text-3);
+}
+
+.tape-cell {
+  flex-shrink: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 34px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: background-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+
+.tape-cell b {
+  font: 900 18px/1 var(--font-display);
+  color: var(--well-text);
+}
+
+.tape-syms {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tape-syms .sym-chip.dot {
+  width: 6px;
+  height: 6px;
+}
+
+.tape-syms .sym-chip.dash {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+}
+
+/* Word gap */
+.tape-gap {
+  min-width: 18px;
+  padding: 0 2px;
+  background: transparent;
+  font: 600 13px/1 var(--font-mono);
+  color: var(--well-text-3);
+}
+
+.tape-cell.done b {
+  color: var(--well-text-3);
+}
+
+.tape-cell.done .tape-syms {
+  opacity: 0.4;
+}
+
+.tape-cell.active {
+  background: color-mix(in srgb, var(--orange) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--orange);
+}
+
+.tape-cell.active b {
+  color: var(--orange);
 }
 
 /* ---------- Quiz Panel ---------- */
+/* The slot is as tall as the tallest panel; centre the rows in it */
+#encodePanel,
+#quizPanel {
+  justify-content: center;
+  gap: 12px;
+}
+
 .quiz-row {
   display: flex;
   align-items: center;
@@ -1125,32 +1561,48 @@ html[data-theme='dark'] .strip-btn .i-moon {
   color: var(--body-text-3);
 }
 
-.quiz-stats {
+/* Scoreboard: three readouts on one small screen, as tall as the target
+   letter box, with thin dividers like a segment display */
+.quiz-score {
+  flex-shrink: 0;
   display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 8px 12px;
-  border-radius: var(--r-ctl);
+  height: 54px;
+  padding: 0 4px;
+  border-radius: 8px;
   background: var(--well);
   box-shadow: var(--well-shadow), 0 0 0 1px var(--body-line);
-  font: 500 12px/1 var(--font-mono);
-  font-variant-numeric: tabular-nums;
 }
 
-.stat-item {
-  display: inline-flex;
+.score-cell {
+  display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-width: 52px;
+  padding: 0 8px;
 }
 
-.stat-label {
-  color: var(--well-text-3);
+.score-cell + .score-cell {
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.score-label {
+  font: 600 9px/1 var(--font-mono);
+  letter-spacing: 0.06em;
   text-transform: lowercase;
+  color: var(--well-text-3);
 }
 
-.quiz-stats strong {
+.quiz-score strong {
+  font: 900 20px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
   color: var(--well-text);
-  font-weight: 700;
+}
+
+/* A running streak lights up green */
+.quiz-score strong.is-hot {
+  color: var(--screen-dot-ink);
 }
 
 /* =========================================================================
@@ -1203,6 +1655,52 @@ html[data-theme='dark'] .strip-btn .i-moon {
 
 .pcb-root {
   color: var(--pcb-root);
+  transition: color var(--t-fast) var(--ease);
+}
+
+/* Antenna: the three arcs broadcast outward in turn; faster and in the
+   signal colour while a tone is on */
+.ant-arc {
+  animation: antPulse 2.4s ease-in-out infinite;
+}
+
+.ant-arc-2 {
+  animation-delay: 0.22s;
+}
+
+.ant-arc-3 {
+  animation-delay: 0.44s;
+}
+
+@keyframes antPulse {
+  0%,
+  55%,
+  100% {
+    opacity: 0.2;
+  }
+  14% {
+    opacity: 1;
+  }
+}
+
+.pcb-svg.is-tx .ant-arc {
+  animation-duration: 0.66s;
+}
+
+.pcb-svg.is-tx .ant-arc-2 {
+  animation-delay: 0.1s;
+}
+
+.pcb-svg.is-tx .ant-arc-3 {
+  animation-delay: 0.2s;
+}
+
+.pcb-svg.is-tx[data-tx='dot'] .pcb-root {
+  color: var(--dot);
+}
+
+.pcb-svg.is-tx[data-tx='dash'] .pcb-root {
+  color: var(--dash);
 }
 
 /* Quiz target: thin reticle that frames the pad without filling it */
@@ -1452,41 +1950,41 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
 }
 
 /* =========================================================================
-   BOTTOM DOCK: numbered mode keys with indicator LEDs
+   CONTROL MODULE: a recessed tray with the mode keys, the speed wheel and
+   the panel for the current mode
    ========================================================================= */
-.floating-toolbar {
-  position: fixed;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  z-index: var(--z-dock);
-  width: calc(100% - 24px);
-  max-width: 540px;
+.module {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--tray);
+  box-shadow: var(--tray-shadow), inset 0 0 0 1px var(--body-line), 0 1px 0 var(--body-hi);
 }
 
-.toolbar-main {
+.module-head {
   display: flex;
-  gap: 6px;
-  padding: 6px;
-  background: linear-gradient(180deg, var(--body-top), var(--body));
-  border-radius: var(--r-bar);
-  box-shadow:
-    inset 0 1px 0 var(--body-hi),
-    inset 0 0 0 1px var(--body-line),
-    var(--device-shadow);
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .mode-switcher {
-  flex: 1;
   display: flex;
+  flex: 1;
   gap: 6px;
+  min-width: 0;
+  max-width: 360px;
   counter-reset: mode;
 }
 
 .mode-btn {
   position: relative;
-  flex: 1;
-  height: 44px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 40px;
+  padding: 0 6px;
   border: 0;
   border-radius: var(--r-cap);
   background: var(--cap);
@@ -1496,6 +1994,7 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  padding-top: 4px;
   counter-increment: mode;
   box-shadow:
     inset 0 0 0 1px var(--cap-line),
@@ -1512,8 +2011,8 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
 .mode-btn::before {
   content: counter(mode);
   position: absolute;
-  top: 5px;
-  left: 7px;
+  top: 4px;
+  left: 6px;
   font: 600 9px/1 var(--font-mono);
   color: var(--body-text-3);
 }
@@ -1522,8 +2021,8 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
 .mode-btn::after {
   content: '';
   position: absolute;
-  top: 6px;
-  right: 7px;
+  top: 5px;
+  right: 6px;
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -1551,51 +2050,115 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   box-shadow: 0 0 6px color-mix(in srgb, var(--orange) 80%, transparent);
 }
 
-.settings-btn {
-  height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-cap);
-  background: var(--well);
-  color: var(--well-text);
-  box-shadow: var(--well-shadow), 0 0 0 1px var(--body-line), 0 1px 0 var(--body-hi);
-  display: inline-flex;
+/* Speed: an OLED readout beside a horizontal thumbwheel */
+.speed {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  font: 600 13px/1 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  transition: box-shadow var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.settings-btn small {
-  font: 500 10px var(--font-mono);
+.speed-readout {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--well);
+  color: var(--well-text);
+  box-shadow: var(--well-shadow);
+  font: 600 15px/36px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fixed two-digit width, so 9 -> 10 wpm never resizes anything */
+.speed-num {
+  display: inline-block;
+  width: 2ch;
+  text-align: right;
+}
+
+.speed-readout small {
+  font: 500 10px/1 var(--font-mono);
   color: var(--well-text-3);
 }
 
-.settings-btn svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
+.wheel {
+  position: relative;
+  width: 104px;
+  height: 36px;
+  padding: 4px 5px;
+  border-radius: 6px;
+  background: #0a0a09;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.7), 0 1px 0 var(--body-hi);
+  cursor: ew-resize;
+  touch-action: none;
 }
 
-.settings-btn[aria-expanded='true'] {
-  color: var(--orange);
-  box-shadow: var(--well-shadow), 0 0 0 1.5px var(--orange);
+/* The ribbed drum; --rib (set from JS) rolls the ribs as it turns */
+.wheel-ribs {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.92) 0%,
+      rgba(0, 0, 0, 0.35) 22%,
+      rgba(255, 255, 255, 0.1) 50%,
+      rgba(0, 0, 0, 0.35) 78%,
+      rgba(0, 0, 0, 0.92) 100%
+    ),
+    repeating-linear-gradient(90deg, #6a6a65 0 2px, #2c2c2a 2px 6px);
+  background-position: 0 0, var(--rib, 0px) 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.6);
 }
 
-.settings-btn[aria-expanded='true'] small {
-  color: inherit;
-  opacity: 0.8;
+/* Orange index mark at the top and bottom of the slot */
+.wheel::before,
+.wheel::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 2px;
+  height: 4px;
+  margin-left: -1px;
+  background: var(--orange);
+  border-radius: 1px;
 }
 
+.wheel::before {
+  top: 0;
+}
+
+.wheel::after {
+  bottom: 0;
+}
+
+.wheel.is-dragging .wheel-ribs {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), inset 0 0 0 1px rgba(255, 90, 31, 0.35);
+}
+
+.wheel.at-limit .wheel-ribs {
+  animation: wheelStop 160ms var(--ease);
+}
+
+@keyframes wheelStop {
+  50% {
+    transform: translateX(2px);
+  }
+}
+
+/* =========================================================================
+   SETTINGS: drops down from the top strip
+   ========================================================================= */
 .settings-sheet {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + 8px);
+  top: 50px;
+  right: 10px;
   z-index: var(--z-sheet);
+  width: min(380px, calc(100% - 20px));
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1611,6 +2174,11 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
 
 .settings-sheet[hidden] {
   display: none;
+}
+
+.strip-btn[aria-expanded='true'] {
+  background: var(--sel);
+  color: var(--sel-ink);
 }
 
 .sheet-row {
@@ -1663,74 +2231,10 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   box-shadow: 0 1px 0 var(--cap-edge);
 }
 
-.wpm-control {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-/* wpm readout: a small OLED window */
-.wpm-label {
-  min-width: 64px;
-  padding: 7px 8px;
-  border-radius: 4px;
-  text-align: right;
-  background: var(--well);
-  color: var(--well-text);
-  font: 600 12px/1 var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Speed: a fader with a printed scale */
-.wpm-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 160px;
-  height: 34px;
-  margin: 0;
-  background:
-    repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px calc((100% - 14px) / 9)) 7px 4px / calc(100% - 14px) 5px no-repeat;
-}
-
-.wpm-slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.25);
-}
-
-.wpm-slider::-moz-range-track {
-  height: 4px;
-  border-radius: 2px;
-  background: var(--track);
-}
-
-.wpm-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 14px;
-  height: 24px;
-  border-radius: 3px;
-  background: linear-gradient(90deg, transparent 6px, var(--orange) 6px 8px, transparent 8px), #222220;
-  box-shadow: 0 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.3);
-  margin-top: -10px;
-}
-
-.wpm-slider::-moz-range-thumb {
-  width: 14px;
-  height: 24px;
-  border: 0;
-  border-radius: 3px;
-  background: linear-gradient(90deg, transparent 6px, var(--orange) 6px 8px, transparent 8px), #222220;
-  box-shadow: 0 1px 0 #000, 0 2px 4px rgba(0, 0, 0, 0.3);
-}
-
 .sheet-switches {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  padding-top: 14px;
-  border-top: 1px dashed var(--line-2);
 }
 
 .switch {
@@ -1830,13 +2334,14 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
 
 @media (hover: hover) {
   .cap:hover,
-  .strip-btn:hover,
+  .strip-btn:not([aria-expanded='true']):hover,
   .mode-btn:not(.active):hover,
   .seg button:not([aria-pressed='true']):hover,
   .switch:hover {
     background-color: var(--cap-hover);
   }
-  .window .cap-sm:hover {
+  .window .cap-sm:hover,
+  .encode-screen .cap-sm:hover {
     background-color: var(--scap-hover);
   }
   .paddle-btn:hover {
@@ -1847,7 +2352,11 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
     background-color: var(--orange-hover);
   }
   .cap-primary.stop-mode:hover {
-    filter: brightness(1.08);
+    background-color: var(--sel);
+    filter: brightness(1.15);
+  }
+  .wheel:hover .wheel-ribs {
+    filter: brightness(1.15);
   }
   .chip:not(.active):hover {
     color: var(--body-text);
@@ -1855,11 +2364,14 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   .chip-quiet:hover {
     background-color: var(--cap);
   }
+  .glossary-row:hover {
+    background-color: var(--cap-hover);
+  }
 }
 
 @media (max-width: 560px) {
   body {
-    padding: 8px 8px calc(80px + env(safe-area-inset-bottom));
+    padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
   }
 
   .device {
@@ -1888,11 +2400,6 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
     height: 36px;
   }
 
-  .floating-toolbar {
-    width: calc(100% - 16px);
-    bottom: calc(8px + env(safe-area-inset-bottom));
-  }
-
   .readout-text {
     font-size: 26px;
     line-height: 32px;
@@ -1908,20 +2415,309 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
     flex-wrap: wrap;
   }
 
-  .wpm-slider {
-    width: 130px;
+  .module {
+    padding: 6px;
+    gap: 6px;
+  }
+
+  .mode-slot > .keyer-guide {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .guide-keyboard {
+    display: none;
+  }
+
+  /* Phones: a sheet pinned to the bottom of the screen, two compact entries
+     per row, sized so all ten fit on one screen with no scrolling */
+  .glossary {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    max-height: none;
+    padding: 10px;
+    gap: 8px;
+  }
+
+  .glossary-list {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 5px;
+    overflow: visible;
+  }
+
+  .glossary-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'word' 'pill' 'meaning';
+    row-gap: 5px;
+    padding: 7px 8px;
+  }
+
+  .glossary-row b {
+    font-size: 11px;
+  }
+
+  .glossary-pill {
+    max-width: 100%;
+    height: 18px;
+    padding: 0 5px;
+    gap: 2px;
+  }
+
+  .glossary-pill .sym-chip.dot {
+    width: 4px;
+    height: 4px;
+  }
+
+  .glossary-pill .sym-chip.dash {
+    width: 9px;
+    height: 4px;
+    border-radius: 2px;
+  }
+
+  .glossary-sep {
+    width: 4px;
+  }
+
+  .glossary-meaning {
+    font-size: 11px;
+    line-height: 14px;
+  }
+
+  .quiz-row {
+    gap: 8px;
+  }
+
+  .score-cell {
+    min-width: 38px;
+    padding: 0 5px;
+  }
+
+  .quiz-score strong {
+    font-size: 17px;
+  }
+
+  #quizPanel .chip {
+    padding: 0 9px;
+    font-size: 11px;
+  }
+
+  #quizPanel .chip-group {
+    gap: 4px;
+  }
+
+  .mode-slot > .keyer-guide {
+    row-gap: 10px;
+  }
+
+  .guide-cell {
+    padding: 2px 12px;
+  }
+
+  .guide-pill {
+    height: 32px;
+    padding: 0 9px;
+    font-size: 12px;
+    gap: 7px;
+  }
+
+  .guide-text {
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .module-head {
+    gap: 6px;
+  }
+
+  .mode-switcher {
+    gap: 4px;
+  }
+
+  .mode-btn {
+    font-size: 11px;
+  }
+
+  .speed {
+    gap: 4px;
+  }
+
+  .speed-readout {
+    padding: 0 6px;
+    font-size: 14px;
+  }
+
+  .speed-readout small {
+    display: none;
+  }
+
+  .wheel {
+    width: 72px;
+  }
+
+  .settings-sheet {
+    top: 46px;
+    right: 8px;
+    width: calc(100% - 16px);
   }
 }
 
 @media (max-width: 380px) {
-  .mode-btn {
-    font-size: 11px;
+  .mode-btn::before {
+    display: none;
   }
   .switch {
     font-size: 11px;
   }
   .strip-model {
     display: none;
+  }
+}
+
+/* =========================================================================
+   PHONE FIT: the whole device fits on one screen with no page scroll on
+   common phones (360x740 and up). Placed last so it wins over the rules
+   above, including the coarse-pointer chip height.
+   ========================================================================= */
+@media (max-width: 560px) {
+  .device {
+    gap: 6px;
+  }
+
+  .device-strip {
+    min-height: 30px;
+  }
+
+  .strip-btn {
+    width: 30px;
+    height: 30px;
+  }
+
+  /* Readout */
+  .window {
+    padding: 6px 8px;
+    row-gap: 4px;
+  }
+
+  .window .cap-sm {
+    width: 34px;
+    height: 34px;
+  }
+
+  .meter-row {
+    min-height: 16px;
+  }
+
+  /* Control module */
+  .module {
+    padding: 5px;
+    gap: 5px;
+  }
+
+  .mode-btn {
+    height: 36px;
+  }
+
+  .speed-readout,
+  .wheel {
+    height: 34px;
+  }
+
+  .speed-readout {
+    line-height: 34px;
+  }
+
+  .mode-panel {
+    padding: 2px 0 0;
+  }
+
+  /* Keyer guide */
+  .mode-slot > .keyer-guide {
+    row-gap: 7px;
+  }
+
+  .guide-cell {
+    padding: 0 10px;
+  }
+
+  .guide-pill {
+    height: 28px;
+  }
+
+  .guide-text {
+    font-size: 11px;
+    line-height: 16px;
+  }
+
+  /* Encode */
+  #encodePanel,
+  #quizPanel {
+    gap: 8px;
+  }
+
+  .encode-input,
+  .cap-primary {
+    height: 40px;
+  }
+
+  .encode-screen {
+    padding: 4px;
+  }
+
+  .encode-tape {
+    height: 40px;
+  }
+
+  .encode-tape .tape-cell {
+    min-width: 26px;
+    padding: 3px 6px;
+    gap: 5px;
+  }
+
+  .encode-tape .tape-cell b {
+    font-size: 14px;
+  }
+
+  .encode-screen .cap-sm {
+    width: 32px;
+    height: 32px;
+  }
+
+  .chip,
+  .preset-help {
+    height: 34px;
+  }
+
+  .preset-help {
+    width: 34px;
+  }
+
+  /* Quiz */
+  .quiz-letter-badge {
+    width: 48px;
+    height: 48px;
+    font-size: 28px;
+  }
+
+  .quiz-score {
+    height: 48px;
+  }
+
+  .score-cell {
+    gap: 4px;
+  }
+
+  /* Keyer pads */
+  .keyer-deck {
+    padding-top: 0;
+  }
+
+  .paddle-btn,
+  .thumb-switch {
+    height: 54px;
+    gap: 8px;
   }
 }
 
@@ -1935,7 +2731,9 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   .sym-chip.fresh,
   .quiz-letter-badge.pop,
   .readout-pending,
-  .pcb-target-pulse {
+  .pcb-target-pulse,
+  .ant-arc,
+  .wheel.at-limit .wheel-ribs {
     animation: none;
   }
 

@@ -32,8 +32,15 @@ dot-matrix face.
 
 The LEDs only light on the black screens, so they use the same colours in both
 themes: green dots and orange dashes, or blue and amber with the colour-blind
-safe palette. Theme and palette are chosen in the settings sheet (the wpm
-button in the dock) and saved per browser. All of it is CSS tokens at the top
+safe palette. Theme and palette are chosen in the settings sheet (the
+sliders button in the top strip) and saved per browser.
+
+Below the readout sits the control module: numbered mode keys (keyer,
+encode, quiz) with indicator LEDs, and the speed thumbwheel (drag it
+sideways, scroll it, or use the arrow keys). Each mode's panel shares one
+slot, so the board and keys never move when the mode changes. The antenna
+at the root of the board broadcasts slowly at rest and fast, in the signal
+colour, while a tone plays. All of it is CSS tokens at the top
 of `src/styles/main.css` (`html[data-theme]` x `html[data-palette]`), kept in
 step with `PALETTES` in `src/tree-data.js`.
 

@@ -165,6 +165,52 @@ const AudioEngine = (() => {
     }
   }
 
+  // Detent click for the speed wheel: a 12 ms band-passed noise burst with a
+  // tiny tonal body, like a ratchet tooth. `hard` is the duller end stop.
+  let noiseBuf = null;
+  function playTick(hard = false) {
+    if (!enabled || !unlocked) return;
+    const ac = ensureContext();
+    if (!ac) return;
+    try {
+      if (!noiseBuf) {
+        noiseBuf = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.03), ac.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      const now = ac.currentTime;
+      const len = hard ? 0.022 : 0.012;
+
+      const src = ac.createBufferSource();
+      src.buffer = noiseBuf;
+      const band = ac.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = hard ? 1400 : 3200;
+      band.Q.value = hard ? 2 : 4;
+      const nGain = ac.createGain();
+      nGain.gain.setValueAtTime(hard ? 0.9 : 0.7, now);
+      nGain.gain.exponentialRampToValueAtTime(0.0001, now + len);
+      src.connect(band);
+      band.connect(nGain);
+      nGain.connect(masterGain);
+      src.start(now);
+      src.stop(now + len + 0.01);
+
+      const body = ac.createOscillator();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(hard ? 320 : 1100, now);
+      const bGain = ac.createGain();
+      bGain.gain.setValueAtTime(hard ? 0.35 : 0.18, now);
+      bGain.gain.exponentialRampToValueAtTime(0.0001, now + len);
+      body.connect(bGain);
+      bGain.connect(masterGain);
+      body.start(now);
+      body.stop(now + len + 0.01);
+    } catch {
+      /* audio unavailable */
+    }
+  }
+
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) ensureContext();
   });
@@ -179,7 +225,8 @@ const AudioEngine = (() => {
     startTone,
     stopTone,
     playBeep,
-    playChime
+    playChime,
+    playTick
   };
 })();
 

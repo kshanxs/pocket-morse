@@ -82,8 +82,28 @@
               <path d="M14.2 10.6A5.6 5.6 0 1 1 7.4 3.8a4.5 4.5 0 0 0 6.8 6.8z" />
             </svg>
           </button>
+          <button type="button" class="strip-btn" id="btnSettings" aria-expanded="false" aria-controls="settingsSheet" aria-label="Settings" title="Settings">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 8h2M7 8h7M2 12h9" /><circle cx="10.5" cy="4" r="1.5" /><circle cx="5.5" cy="8" r="1.5" /><circle cx="12.5" cy="12" r="1.5" /></svg>
+          </button>
         </div>
       </header>
+
+      <!-- Settings: drops down from the top strip -->
+      <div class="settings-sheet" id="settingsSheet" hidden>
+        <div class="sheet-row">
+          <span class="sheet-label" id="lblTheme">Theme</span>
+          <div class="seg" role="group" aria-labelledby="lblTheme">
+            <button type="button" data-theme-opt="dark">Dark</button>
+            <button type="button" data-theme-opt="light">Light</button>
+          </div>
+        </div>
+        <div class="sheet-switches">
+          <button type="button" class="switch" id="toggleSound" aria-pressed="true">Sound</button>
+          <button type="button" class="switch" id="toggleGlow" aria-pressed="true">LED glow</button>
+          <button type="button" class="switch" id="toggleHexMask" aria-pressed="true">LED grid</button>
+          <button type="button" class="switch" id="btnPalette" aria-pressed="false">Colour-blind safe</button>
+        </div>
+      </div>
 
       <!-- Readout: recessed OLED/LCD display window -->
       <div class="window" aria-label="Readout">
@@ -130,26 +150,65 @@
 
       <!-- Mode slot: all three panels share one grid cell, so the slot is always
            as tall as the tallest panel and nothing below it moves between modes -->
+      <section class="module" aria-label="Mode and speed">
+        <div class="module-head">
+          <div class="mode-switcher" role="tablist" aria-label="Mode">
+            <button type="button" class="mode-btn active" data-mode="keyer" role="tab" aria-selected="true">Keyer</button>
+            <button type="button" class="mode-btn" data-mode="encode" role="tab" aria-selected="false">Encode</button>
+            <button type="button" class="mode-btn" data-mode="quiz" role="tab" aria-selected="false">Quiz</button>
+          </div>
+          <div class="speed">
+            <div class="speed-readout" aria-hidden="true"><span class="speed-num" id="settingsWpm">14</span><small>wpm</small></div>
+            <div
+              class="wheel"
+              id="wpmWheel"
+              role="slider"
+              tabindex="0"
+              aria-label="Speed, words per minute"
+              aria-valuemin="8"
+              aria-valuemax="26"
+              aria-valuenow="14"
+              aria-valuetext="14 words per minute"
+              title="Drag, scroll or use the arrow keys"
+            >
+              <span class="wheel-ribs" aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
       <div class="mode-slot">
-      <!-- Keyer guide -->
       <section class="mode-panel keyer-guide" id="keyerPanel" aria-label="How to key">
-        <div class="guide-item">
-          <span class="guide-tag">key</span>
-          <span>hold: <span class="c-dot">short = dot</span>, <span class="c-dash">long = dash</span></span>
+        <div class="guide-cell">
+          <span class="guide-tag">hold key</span>
+          <span class="guide-pill">
+            <span class="sym-chip dot"></span>
+            <span class="guide-ms">&lt; <span id="wpmTimingMeta">189</span> ms ≤</span>
+            <span class="sym-chip dash"></span>
+          </span>
+          <span class="guide-text"><span class="c-dot">short = dot</span><br /><span class="c-dash">long = dash</span></span>
         </div>
-        <div class="guide-item hint-keys">
-          <span class="guide-tag">keys</span>
-          <span><kbd>space</kbd> key · <kbd>g</kbd> dash · <kbd>h</kbd> dot · <kbd>⌫</kbd> delete</span>
+        <div class="guide-cell guide-keyboard">
+          <span class="guide-tag">keyboard</span>
+          <span class="guide-keys">
+            <span class="gk"><kbd class="gk-wide">space</kbd><small>key</small></span>
+            <span class="gk"><kbd>G</kbd><small class="c-dash">dash</small></span>
+            <span class="gk"><kbd>H</kbd><small class="c-dot">dot</small></span>
+            <span class="gk"><kbd>⌫</kbd><small>delete</small></span>
+          </span>
         </div>
-        <div class="guide-item">
+        <div class="guide-cell">
           <span class="guide-tag">board</span>
-          <span><span class="hint-keys">click</span><span class="hint-touch">tap</span> any letter to hear it</span>
+          <span class="guide-pill">
+            <b>E</b><span class="sym-chip dot"></span>
+            <b>T</b><span class="sym-chip dash"></span>
+          </span>
+          <span class="guide-text"><span class="hint-keys">click</span><span class="hint-touch">tap</span> a letter to hear it</span>
         </div>
       </section>
 
       <!-- Encode panel -->
       <section class="mode-panel is-off" id="encodePanel" aria-label="Encode a message" inert>
         <div class="encode-row">
+          <div class="encode-field">
           <input
             type="text"
             id="encodeInput"
@@ -161,25 +220,51 @@
             autocapitalize="characters"
             spellcheck="false"
             aria-label="Message to encode"
+            aria-describedby="encodeCount"
           />
+          <span class="encode-count" id="encodeCount" aria-live="polite">4/32</span>
+          </div>
           <button type="button" class="cap cap-primary" id="btnPlayEncode">
             <svg class="i-play" viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4.5v9l7-4.5z" /></svg>
             <svg class="i-stop" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.5" /></svg>
             <span id="playEncodeLabel">Play</span>
           </button>
         </div>
-        <div class="panel-row">
-          <div class="chip-group" role="group" aria-label="Presets">
-            <button type="button" class="chip" data-preset="HELP">HELP</button>
-            <button type="button" class="chip" data-preset="SOS">SOS</button>
-            <button type="button" class="chip" data-preset="HELLO">HELLO</button>
-            <button type="button" class="chip" data-preset="CQ">CQ</button>
-          </div>
-          <button type="button" class="chip chip-quiet" id="btnCopyMorse" title="Copy the Morse pattern of the message">Copy Morse</button>
+        <!-- Tape: one cell per letter, its dots and dashes underneath; the
+             copy key sits inside the screen like the readout's keys -->
+        <div class="encode-screen">
+          <div class="encode-tape" id="encodeTape" role="img" aria-label="Morse code preview"></div>
+          <button type="button" class="cap cap-sm" id="btnCopyMorse" aria-label="Copy the Morse pattern" title="Copy Morse">
+            <svg class="i-copy" viewBox="0 0 18 18" aria-hidden="true">
+              <rect x="6.5" y="6.5" width="8" height="8" rx="1.5" />
+              <path d="M11.5 4V3.5A1.5 1.5 0 0 0 10 2H4.5A1.5 1.5 0 0 0 3 3.5V9a1.5 1.5 0 0 0 1.5 1.5H5" />
+            </svg>
+            <svg class="i-check" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 9.5l3.2 3L14 5.5" /></svg>
+          </button>
         </div>
-        <div class="encode-live-wrap">
-          <div class="encode-live-chars" id="encodeLiveChars" aria-hidden="true"></div>
-          <div class="encode-morse-preview" id="encodeMorsePreview" aria-label="Morse code preview"></div>
+        <div class="panel-row">
+          <!-- One row on every screen; scrolls sideways when it does not fit -->
+          <div class="chip-group preset-row" id="presetRow" role="group" aria-label="Presets">
+            <button type="button" class="chip" data-preset="SOS" data-meaning="distress call" title="SOS: distress call">SOS</button>
+            <button type="button" class="chip" data-preset="CQ" data-meaning="calling any station" title="CQ: calling any station">CQ</button>
+            <button type="button" class="chip" data-preset="HELLO">HELLO</button>
+            <button type="button" class="chip" data-preset="HELP">HELP</button>
+            <button type="button" class="chip" data-preset="PARIS" data-meaning="the standard word for timing wpm" title="PARIS: the standard word for timing wpm">PARIS</button>
+            <button type="button" class="chip" data-preset="QSL" data-meaning="I confirm, message received" title="QSL: I confirm, message received">QSL</button>
+            <button type="button" class="chip" data-preset="QRZ" data-meaning="who is calling me?" title="QRZ: who is calling me?">QRZ</button>
+            <button type="button" class="chip" data-preset="TU" data-meaning="thank you" title="TU: thank you">TU</button>
+            <button type="button" class="chip" data-preset="GM" data-meaning="good morning" title="GM: good morning">GM</button>
+            <button type="button" class="chip" data-preset="SK" data-meaning="end of contact" title="SK: end of contact">SK</button>
+          </div>
+          <button type="button" class="strip-btn preset-help" id="btnPresetHelp" aria-expanded="false" aria-controls="presetGlossary" aria-label="What do these mean?" title="What do these mean?">?</button>
+          <!-- Glossary of the presets, filled from the preset keys by main.js -->
+          <div class="glossary" id="presetGlossary" role="dialog" aria-label="What the presets mean" hidden>
+            <div class="glossary-head">
+              <span class="guide-tag">short forms</span>
+              <span class="glossary-hint">tap one to play it</span>
+            </div>
+            <div class="glossary-list" id="glossaryList"></div>
+          </div>
         </div>
       </section>
 
@@ -191,7 +276,12 @@
             <div class="quiz-prompt" id="quizPromptText">Key this letter</div>
             <div class="quiz-hint-text" id="quizHintText" aria-label="Morse hint"></div>
           </div>
-          <button type="button" class="chip chip-quiet" id="btnSkipQuiz">Skip</button>
+          <!-- Scoreboard: a small screen beside the target letter -->
+          <div class="quiz-score" role="group" aria-label="Score">
+            <span class="score-cell"><span class="score-label">streak</span><strong id="quizStreak">0</strong></span>
+            <span class="score-cell"><span class="score-label">best</span><strong id="quizBest">0</strong></span>
+            <span class="score-cell"><span class="score-label">acc</span><strong id="quizAccuracy">–</strong></span>
+          </div>
         </div>
         <div class="panel-row">
           <div class="chip-group" id="quizFilter" role="group" aria-label="Letter sets">
@@ -200,15 +290,14 @@
             <button type="button" class="chip filter-chip" data-filter="ETIANM">Short</button>
             <button type="button" class="chip filter-chip" data-filter="BCFJLPQVXYZ">Hard</button>
           </div>
-          <button type="button" class="chip chip-quiet" id="btnToggleHint" aria-pressed="false">Hide hint</button>
-        </div>
-        <div class="quiz-stats">
-          <span class="stat-item"><span class="stat-label">Streak</span> <strong id="quizStreak">0</strong></span>
-          <span class="stat-item"><span class="stat-label">Best</span> <strong id="quizBest">0</strong></span>
-          <span class="stat-item"><span class="stat-label">Accuracy</span> <strong id="quizAccuracy">–</strong></span>
+          <div class="chip-group">
+            <button type="button" class="chip chip-quiet" id="btnToggleHint" aria-pressed="false">Hide hint</button>
+            <button type="button" class="chip chip-quiet" id="btnSkipQuiz">Skip</button>
+          </div>
         </div>
       </section>
       </div>
+      </section>
 
       <!-- The LED board, in its own recessed display window -->
       <div class="display">
@@ -269,46 +358,6 @@
     </section>
   </main>
 
-  <!-- Bottom dock: modes and settings -->
-  <nav class="floating-toolbar" aria-label="Trainer controls">
-    <div class="settings-sheet" id="settingsSheet" hidden>
-      <div class="sheet-row">
-        <span class="sheet-label" id="lblTheme">Theme</span>
-        <div class="seg" role="group" aria-labelledby="lblTheme">
-          <button type="button" data-theme-opt="dark">Dark</button>
-          <button type="button" data-theme-opt="light">Light</button>
-        </div>
-      </div>
-      <div class="sheet-row">
-        <label class="sheet-label" for="wpmSlider">
-          Speed
-          <span class="sheet-sub" id="wpmTimingMeta">dash 189 ms</span>
-        </label>
-        <div class="wpm-control">
-          <input type="range" id="wpmSlider" class="wpm-slider" min="8" max="26" step="1" value="14" />
-          <span class="wpm-label" id="wpmValue">14 wpm</span>
-        </div>
-      </div>
-      <div class="sheet-switches">
-        <button type="button" class="switch" id="toggleSound" aria-pressed="true">Sound</button>
-        <button type="button" class="switch" id="toggleGlow" aria-pressed="true">LED glow</button>
-        <button type="button" class="switch" id="toggleHexMask" aria-pressed="true">LED grid</button>
-        <button type="button" class="switch" id="btnPalette" aria-pressed="false">Colour-blind safe</button>
-      </div>
-    </div>
-
-    <div class="toolbar-main">
-      <div class="mode-switcher" role="tablist" aria-label="Mode">
-        <button type="button" class="mode-btn active" data-mode="keyer" role="tab" aria-selected="true">Keyer</button>
-        <button type="button" class="mode-btn" data-mode="encode" role="tab" aria-selected="false">Encode</button>
-        <button type="button" class="mode-btn" data-mode="quiz" role="tab" aria-selected="false">Quiz</button>
-      </div>
-      <button type="button" class="settings-btn" id="btnSettings" aria-expanded="false" aria-controls="settingsSheet" aria-label="Settings">
-        <span class="settings-wpm-wrap"><span id="settingsWpm">14</span> <small>wpm</small></span>
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M2 4h7M12 4h2M2 8h2M7 8h7M2 12h9" /><circle cx="10.5" cy="4" r="1.5" /><circle cx="5.5" cy="8" r="1.5" /><circle cx="12.5" cy="12" r="1.5" /></svg>
-      </button>
-    </div>
-  </nav>
 
   <div id="fxLayer" aria-hidden="true"></div>
 
