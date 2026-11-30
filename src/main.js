@@ -27,6 +27,7 @@ import {
 } from './tree-hl.js';
 import { agent, setAgentState, triggerAgentBlink, renderAgent } from './agent.js';
 import { spawnBurst } from './fx.js';
+import { buzz, feelSymbol, FEEL, hapticsSupported, setHapticsEnabled, stopHaptics } from './haptics.js';
 import WORDS from './words.json';
 
 /* =======================================================================
@@ -45,36 +46,6 @@ function storeSet(key, val) {
     localStorage.setItem(key, String(val));
   } catch {
     /* ignore storage quota / private mode errors */
-  }
-}
-
-// Haptics: vibrate() on Android. iOS Safari has no vibrate(), but toggling a
-// native switch input gives a light haptic tick (iOS 18+), so touch devices
-// without vibrate() use a hidden one.
-const coarsePointer = window.matchMedia('(pointer: coarse)');
-let iosHapticLabel = null;
-
-function buzz(pattern) {
-  try {
-    if (typeof navigator.vibrate === 'function') {
-      navigator.vibrate(pattern);
-      return;
-    }
-    if (!coarsePointer.matches) return;
-    if (!iosHapticLabel) {
-      iosHapticLabel = document.createElement('label');
-      iosHapticLabel.setAttribute('aria-hidden', 'true');
-      iosHapticLabel.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;';
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.setAttribute('switch', '');
-      input.tabIndex = -1;
-      iosHapticLabel.appendChild(input);
-      document.body.appendChild(iosHapticLabel);
-    }
-    iosHapticLabel.click();
-  } catch {
-    /* haptics unavailable */
   }
 }
 
@@ -254,7 +225,7 @@ function inputSymbol(sym) {
     clearTreeHighlights();
     setAgentState('STUCK');
     AudioEngine.playChime(false);
-    buzz([24, 30, 24]);
+    buzz(FEEL.error);
     renderReadout();
     renderActiveMorsePills();
     return;
@@ -325,7 +296,7 @@ function handleKeyerDown() {
   elStripLamp.classList.remove('is-tx-dash');
   AudioEngine.startTone(680);
   txOn('.');
-  buzz(10);
+  buzz(FEEL.press);
 
   if (state.currentCode) {
     highlightPathForCode(state.currentCode, true);
@@ -349,6 +320,7 @@ function handleKeyerUp() {
   elKeyHoldFill.style.transform = 'scaleX(0)';
   AudioEngine.stopTone();
   txOff();
+  buzz(FEEL.release);
 
   const { dashThreshold } = getTimings();
   const sym = heldMs >= dashThreshold ? '-' : '.';
@@ -384,7 +356,7 @@ function tapPaddle(sym, btnEl) {
   }, 130);
   AudioEngine.playBeep(sym === '.' ? playDot : playDash, 680);
   txOn(sym, sym === '.' ? playDot : playDash);
-  buzz(sym === '.' ? 12 : 26);
+  feelSymbol(sym, sym === '.' ? playDot : playDash);
   inputSymbol(sym);
 }
 
@@ -488,6 +460,7 @@ async function inspectNode(node, { audioOnly = false } = {}) {
 
     if (!audioOnly) highlightPathForCode(prefix, true);
     AudioEngine.playBeep(dur, 680);
+    feelSymbol(sym, dur);
     txOn(sym, dur);
     setAgentState('KEYING', {
       color: sym === '.' ? COLORS.dot : COLORS.dash,
@@ -631,6 +604,7 @@ function renderEncodeChars(text, activeIdx = -1) {
 }
 
 function stopEncodePlayback() {
+  stopHaptics();
   state.encodeRunId++;
   state.isPlayingEncode = false;
   AudioEngine.stopTone();
@@ -690,6 +664,7 @@ async function startEncodePlayback() {
 
       highlightPathForCode(prefix, true);
       AudioEngine.playBeep(dur, 680);
+      feelSymbol(sym, dur);
       txOn(sym, dur);
       setAgentState('KEYING', {
         color: sym === '.' ? COLORS.dot : COLORS.dash,
@@ -1055,7 +1030,7 @@ function handleQuizSubmission(letter, code) {
       state.quizShownAt = performance.now();
       setAgentState('DECODED', { duration: 0.5 });
       AudioEngine.playTick();
-      buzz(10);
+      buzz(FEEL.step);
       updateQuizUI('');
       bumpScore(elQuizStreak);
       if (newBest) bumpScore(elQuizBest);
@@ -1066,7 +1041,7 @@ function handleQuizSubmission(letter, code) {
 
     setAgentState('DONE');
     AudioEngine.playChime(true);
-    buzz([14, 28, 14]);
+    buzz(FEEL.success);
     burstAtReadout();
 
     const startedAt = state.quizUnit === 'words' ? state.quizWordStart : state.quizShownAt;
@@ -1084,7 +1059,7 @@ function handleQuizSubmission(letter, code) {
     if (tone === 'milestone') {
       // A second burst a beat later, and the numbers bump.
       setTimeout(burstAtReadout, 160);
-      buzz([14, 40, 14, 40, 24]);
+      buzz(FEEL.milestone);
     }
     updateQuizUI(msg, tone, true);
     bumpScore(elQuizStreak);
@@ -1101,7 +1076,7 @@ function handleQuizSubmission(letter, code) {
     clearTreeHighlights();
     setAgentState('STUCK');
     AudioEngine.playChime(false);
-    buzz([30, 30, 30]);
+    buzz(FEEL.error);
     renderReadout();
     if (state.quizEar) {
       updateQuizUI(`Keyed ${letter} · listen again`, 'fail');
@@ -1245,6 +1220,20 @@ function applySound(on) {
 toggleSound.addEventListener('click', () => applySound(!state.soundOn));
 btnQuickSound.addEventListener('click', () => applySound(!state.soundOn));
 
+// Haptics toggle (only shown on devices that can buzz)
+const toggleHaptics = document.getElementById('toggleHaptics');
+toggleHaptics.hidden = !hapticsSupported();
+function applyHaptics(on) {
+  setHapticsEnabled(on);
+  toggleHaptics.setAttribute('aria-pressed', String(!!on));
+  storeSet('morse-haptics', on ? '1' : '0');
+}
+toggleHaptics.addEventListener('click', () => {
+  const on = toggleHaptics.getAttribute('aria-pressed') !== 'true';
+  applyHaptics(on);
+  if (on) buzz(FEEL.success);
+});
+
 // Theme (Dark / Light)
 const btnQuickTheme = document.getElementById('btnQuickTheme');
 function syncThemeButtons() {
@@ -1329,11 +1318,11 @@ function stepWpm(delta) {
   applyWpm(state.wpm + delta);
   if (state.wpm !== before) {
     AudioEngine.playTick();
-    buzz(6);
+    buzz(FEEL.tick);
   } else if (!wpmWheel.classList.contains('at-limit')) {
     // End stop: one duller click and a firmer pulse, not one per pixel.
     AudioEngine.playTick(true);
-    buzz(18);
+    buzz(FEEL.limit);
     wpmWheel.classList.add('at-limit');
     setTimeout(() => wpmWheel.classList.remove('at-limit'), 160);
   }
@@ -1480,7 +1469,7 @@ function animate(now) {
         thumbBtn.classList.add('phase-dash');
         elStripLamp.classList.add('is-tx-dash');
         txOn('-');
-        buzz(16);
+        buzz(FEEL.dashEdge);
       }
       if (state.pendingSym !== '-') {
         state.pendingSym = '-';
@@ -1557,7 +1546,8 @@ function fitBoard() {
   const svgHeight = svg.getBoundingClientRect().height;
   const deviceBottom = document.querySelector('.device').getBoundingClientRect().bottom + window.scrollY;
   const rest = deviceBottom - svgHeight;
-  const available = window.innerHeight - 12 - rest;
+  const padBottom = parseFloat(getComputedStyle(document.body).paddingBottom) || 12;
+  const available = window.innerHeight - padBottom - rest;
   const minHeight = svgHeight * (BOARD_MIN_SCALE[L.mode] || 0.72);
   svg.style.maxHeight = `${Math.round(Math.max(available, minHeight))}px`;
 }
@@ -1591,6 +1581,7 @@ function init() {
 
   const savedSound = storeGet('morse-sound');
   applySound(savedSound === null ? true : savedSound !== '0');
+  applyHaptics(storeGet('morse-haptics') !== '0');
 
   const savedGlow = storeGet('morse-glow');
   applyGlow(savedGlow === null ? true : savedGlow !== '0');
@@ -1632,3 +1623,14 @@ function init() {
 }
 
 init();
+
+// Offline support and "Add to Home Screen" (production builds only, so the
+// dev server never serves stale files).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {
+      /* offline support unavailable */
+    });
+  });
+}
+

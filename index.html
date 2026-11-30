@@ -6,6 +6,12 @@
   <title>Pocket Morse</title>
   <meta name="theme-color" content="#d9d9d4" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23d6d6d1'/%3E%3Ccircle cx='5' cy='8' r='2' fill='%232fd16b'/%3E%3Crect x='8.5' y='6.8' width='5' height='2.4' rx='1.2' fill='%23ff5a1f'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Morse" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="description" content="A pocket-sized micro-LED Morse code trainer: key letters on a glowing 26-letter binary tree, listen, encode and quiz yourself." />
   <!-- Apply saved theme & palette before first paint to prevent flash -->
   <script>
@@ -99,6 +105,7 @@
         </div>
         <div class="sheet-switches">
           <button type="button" class="switch" id="toggleSound" aria-pressed="true">Sound</button>
+          <button type="button" class="switch" id="toggleHaptics" aria-pressed="true">Haptics</button>
           <button type="button" class="switch" id="toggleGlow" aria-pressed="true">LED glow</button>
           <button type="button" class="switch" id="toggleHexMask" aria-pressed="true">LED grid</button>
           <button type="button" class="switch" id="btnPalette" aria-pressed="false">Colour-blind safe</button>

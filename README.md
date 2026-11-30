@@ -48,7 +48,14 @@ clipboard.
 ### Everything else
 
 - **Speed** from 8 to 26 words per minute on a thumbwheel: drag it, scroll it or
-  use the arrow keys. It clicks, and vibrates on phones that support it.
+  use the arrow keys. It clicks, with a detent you can feel on phones.
+- **Haptics on phones.** The KEY clicks down and up, a firmer pulse marks the
+  moment a hold becomes a dash, and played Morse (Encode, board taps, the quiz)
+  buzzes in time with the tone, so you can learn it by feel. Right, wrong and
+  streak callouts each have their own pattern. Android vibrates fully; iPhones
+  (iOS 18+) get light ticks. Turn it off under Settings → Haptics.
+- **Install it as an app.** Add to Home Screen (iPhone) or Install (Android,
+  desktop Chrome and Edge). After the first visit it works offline, full screen.
 - **A status face** in the readout reacts as you go: it watches while you key,
   pops into ^ ^ eyes with confetti when you get it right, shows amber X X eyes
   when a pattern is not a letter, and types out your message while you write it.
@@ -109,6 +116,9 @@ src/pcb.js            draws the board; taps go to the nearest letter
 src/tree-hl.js        path lighting, next-letter preview, commit shimmer
 src/agent.js          the 13 x 9 dot-matrix status face and its animations
 src/audio.js          Web Audio sidetone, chimes and the wheel's click
+src/haptics.js        vibration patterns, and the iPhone switch-tick fallback
+public/sw.js          service worker: offline cache (page network-first, assets cache-first)
+public/manifest.webmanifest, public/icons/   install name, colours and icons
 src/words.json        quiz words in three levels
 src/fx.js             confetti bursts
 src/spring.js         damped springs for the motion

@@ -232,7 +232,7 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 12px 12px calc(16px + env(safe-area-inset-bottom));
+  padding: calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom));
   background-image: radial-gradient(ellipse 120% 70% at 50% 0%, var(--page) 40%, var(--page-2) 100%);
   background-attachment: fixed;
   transition: background-color var(--t-med) var(--ease);
@@ -2490,6 +2490,10 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   box-shadow: 0 1px 0 var(--cap-edge);
 }
 
+.switch[hidden] {
+  display: none;
+}
+
 .sheet-switches {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2634,7 +2638,7 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
 
 @media (max-width: 560px) {
   body {
-    padding: 8px 8px calc(12px + env(safe-area-inset-bottom));
+    padding: calc(8px + env(safe-area-inset-top)) 8px calc(12px + env(safe-area-inset-bottom));
   }
 
   .device {
