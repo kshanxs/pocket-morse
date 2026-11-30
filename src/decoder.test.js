@@ -61,6 +61,19 @@ describe('keying without a letter gap', () => {
     expect(run('... --- ...', 130)).toBe('SOS');
   });
 
+  it('SOS on the paddles with jittery, nearly even timing', () => {
+    // Paddle pauses count from the end of each tone: dots ~94 ms apart, a
+    // dash's tail makes ~142 ms, the letter breaks are only a little longer.
+    // Jitter under one dot (86 ms at 14 wpm) must not move the split. (More
+    // than that and the timing really does say something else.)
+    for (const j of [-40, -20, 0, 20, 40]) {
+      for (const k of [-40, 0, 40]) {
+        const p = [0, 94, 94, 184, 142 + j, 142 - j, 142 + k, 94, 94];
+        expect(key('...---...', p), `jitter ${j}/${k}`).toBe('SOS');
+      }
+    }
+  });
+
   it('SOS with perfectly even timing', () => {
     expect(run('... --- ...', 100)).toBe('SOS');
   });

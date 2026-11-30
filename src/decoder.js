@@ -30,18 +30,24 @@ function median(values) {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 }
 
-/** All ways to cut `code` into a character + a valid rest, longest pause first. */
-function cuts(code, gaps, tailOk) {
+/**
+ * All ways to cut `code` into a character + a valid rest, best first.
+ * The longest pause wins, but pauses within `tolerance` ms of it count as a
+ * tie (a thumb is never perfectly even); a tie goes to the cut where dots turn
+ * into dashes or back (...|---), then to the longest first character.
+ */
+function cuts(code, gaps, tailOk, tolerance) {
   const out = [];
   for (let i = 1; i < code.length; i++) {
     const head = charFor(code.slice(0, i));
     const tail = code.slice(i);
     if (head && tailOk(tail)) out.push({ at: i, head, tail, pause: gaps[i] || 0 });
   }
-  // Longest pause wins. On a tie (perfectly even keying) prefer a cut where
-  // dots turn into dashes or back (...|---), then the longest first character.
+  if (!out.length) return out;
+  const longest = Math.max(...out.map((c) => c.pause));
+  const tier = (c) => (c.pause >= longest - tolerance ? 1 : 0);
   const turn = (c) => (code[c.at - 1] !== code[c.at] ? 1 : 0);
-  return out.sort((a, b) => b.pause - a.pause || turn(b) - turn(a) || b.at - a.at);
+  return out.sort((a, b) => tier(b) - tier(a) || turn(b) - turn(a) || b.at - a.at || b.pause - a.pause);
 }
 
 /**
@@ -55,7 +61,7 @@ export function addSymbol(code, gaps, sym, pause, dotUnit) {
   const next = code + sym;
   if (isPrefix(next)) return { code: next, gaps: g, committed: [] };
 
-  const [best] = cuts(next, g, isPrefix);
+  const [best] = cuts(next, g, isPrefix, dotUnit);
   if (!best) return { error: true };
   const tailGaps = [0, ...g.slice(best.at + 1)];
   // The head is a finished run too: a long one may itself be two letters
@@ -75,7 +81,7 @@ export function finishRun(code, gaps, dotUnit) {
 
   if (whole && code.length < 5) return [whole];
 
-  const [best] = cuts(code, g, (t) => !!charFor(t));
+  const [best] = cuts(code, g, (t) => !!charFor(t), dotUnit);
   if (!whole) return best ? [best.head, charFor(best.tail)] : null;
 
   // A long character: split only on a clear pause.
