@@ -19,7 +19,7 @@ ear. It runs in any browser, fits on one phone screen, and needs no install.
 
 Hold the KEY (or `Space`): a short press is a dot, a long press is a dash. Each
 symbol lights the next branch of the tree. Stop for a moment and the letter you
-reached is typed into the readout. The dash and dot pads (`G` and `H`) key one
+reached is typed into the readout. The dash and dot pads (`F` and `J`) key one
 symbol each, and tapping any letter on the board plays it and lights its path.
 
 While you key, the two letters one more dot or dash would reach glow faintly, and
