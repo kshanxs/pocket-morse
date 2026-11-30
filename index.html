@@ -112,9 +112,26 @@
         </div>
       </div>
 
+      <!-- Songbook: opens from the agent face. Songs found, stats and easter eggs -->
+      <div class="settings-sheet songbook" id="songbook" role="dialog" aria-label="Songs and stats" hidden>
+        <div class="songbook-head">
+          <span class="sheet-label">songs</span>
+          <span class="songbook-count" id="songbookCount">0 / 2</span>
+        </div>
+        <ul class="songbook-list" id="songbookList"></ul>
+        <div class="songbook-head">
+          <span class="sheet-label">stats</span>
+        </div>
+        <dl class="songbook-stats">
+          <div><dt>best streak</dt><dd id="statBest">0</dd></div>
+          <div><dt>letters met</dt><dd id="statLetters">0</dd></div>
+          <div><dt>songs played</dt><dd id="statPlayed">0</dd></div>
+        </dl>
+      </div>
+
       <!-- Readout: recessed OLED/LCD display window -->
       <div class="window" aria-label="Readout">
-        <button type="button" class="agent-face-box" id="agentFaceBox" aria-label="Status face, tap to blink">
+        <button type="button" class="agent-face-box" id="agentFaceBox" aria-label="Status face: tap to blink, open songs and stats" aria-expanded="false" aria-controls="songbook">
           <svg viewBox="0 0 40 30" id="agentSvg" aria-hidden="true">
             <!-- 13 x 9 dot matrix, drawn by src/agent.js -->
             <g id="agentOffLayer"></g>
@@ -232,7 +249,7 @@
           </div>
           <button type="button" class="cap cap-primary" id="btnPlayEncode">
             <svg class="i-play" viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4.5v9l7-4.5z" /></svg>
-            <svg class="i-stop" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.5" /></svg>
+            <svg class="i-pause" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="4.5" width="2.8" height="9" rx="1" /><rect x="10.2" y="4.5" width="2.8" height="9" rx="1" /></svg>
             <span id="playEncodeLabel">Play</span>
           </button>
         </div>

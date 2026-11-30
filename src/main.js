@@ -27,7 +27,7 @@ import {
   shimmerCommitPath,
   showBranchPreview
 } from './tree-hl.js';
-import { agent, setAgentState, triggerAgentBlink, renderAgent } from './agent.js';
+import { agent, setAgentState, setAgentVibe, triggerAgentBlink, renderAgent } from './agent.js';
 import { spawnBurst } from './fx.js';
 import { addSymbol, finishRun } from './decoder.js';
 import { buzz, feelSymbol, FEEL, hapticsSupported, setHapticsEnabled, stopHaptics } from './haptics.js';
@@ -76,7 +76,8 @@ const state = {
   letterGapActive: false,
 
   // Encode playback state
-  isPlayingEncode: false,
+  isPlayingEncode: false, // a run is going, playing or paused
+  encodePaused: false,
   encodeRunId: 0,
 
   // Inspect playback state
@@ -150,8 +151,11 @@ function escapeHtml(str) {
 }
 
 // Prosigns are kept in text as <SK> and shown with a bar over the letters.
+// A zero is set in the sans font: the dot-matrix zero reads badly.
 function textHtml(text) {
-  return escapeHtml(text).replace(/&lt;([A-Z]{2})&gt;/g, '<span class="prosign">$1</span>');
+  return escapeHtml(text)
+    .replace(/0/g, '<span class="zero">0</span>')
+    .replace(/&lt;([A-Z]{2})&gt;/g, '<span class="prosign">$1</span>');
 }
 
 function renderReadout() {
@@ -620,6 +624,36 @@ const updateTapeFades = () => updateScrollFades(encodeTape);
 makeSideScroller(encodeTape);
 window.addEventListener('resize', fitEncodeTape);
 
+// The playing letter sits in the middle of the tape and the tape eases there.
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+function centreTape(idx) {
+  const cell = encodeTape.children[idx];
+  if (!cell) return;
+  const max = encodeTape.scrollWidth - encodeTape.clientWidth;
+  const left = cell.offsetLeft + cell.offsetWidth / 2 - encodeTape.clientWidth / 2;
+  encodeTape.scrollTo({
+    left: Math.max(0, Math.min(max, left)),
+    behavior: reduceMotion.matches ? 'auto' : 'smooth'
+  });
+}
+
+// Steering by hand: the tape stays where the player puts it. Once they stop
+// touching it for a moment, it comes back to the letter being played.
+const TAPE_RETURN_MS = 2500;
+let tapeHeld = false;
+let tapeReturnTimer = 0;
+let tapeActiveIdx = -1; // the letter being played, -1 when none
+function tapeTouched() {
+  tapeHeld = true;
+  clearTimeout(tapeReturnTimer);
+  tapeReturnTimer = setTimeout(() => {
+    tapeHeld = false;
+    if (tapeActiveIdx >= 0) centreTape(tapeActiveIdx);
+  }, TAPE_RETURN_MS);
+}
+encodeTape.addEventListener('pointerdown', tapeTouched, { passive: true });
+encodeTape.addEventListener('wheel', tapeTouched, { passive: true });
+
 // Draw the message as a tape of letter cells. `activeIdx` is the letter
 // being played (cells before it are done); -1 = not playing.
 let tapeMarked = false; // some cells carry done/active marks from playback
@@ -637,6 +671,7 @@ function makeTapeCell(ch) {
   const info = CHAR_BY_ID[ch];
   letter.textContent = info.label;
   if (info.kind === 'prosign') letter.className = 'prosign';
+  if (ch === '0') letter.classList.add('zero');
   const syms = document.createElement('span');
   syms.className = 'tape-syms';
   appendSymbolChips(syms, info.code);
@@ -682,27 +717,60 @@ function renderEncodeChars(text, activeIdx = -1) {
   if (activeIdx < 0) fitEncodeTape();
   else encodeTape.classList.toggle('is-compact', wasCompact);
 
-  // Keep the playing letter in view without scrolling the page.
-  if (activeCell) {
-    const left = activeCell.offsetLeft; // tape is position: relative
-    const right = left + activeCell.offsetWidth;
-    if (left < encodeTape.scrollLeft + 8) encodeTape.scrollLeft = left - 8;
-    else if (right > encodeTape.scrollLeft + encodeTape.clientWidth - 8) {
-      encodeTape.scrollLeft = right - encodeTape.clientWidth + 8;
-    }
-  } else if (activeIdx < 0) {
-    encodeTape.scrollLeft = 0;
-  }
+  // The playing letter stays centred, unless the player is steering the tape.
+  tapeActiveIdx = activeCell ? activeIdx : -1;
+  if (activeCell && !tapeHeld) centreTape(activeIdx);
+  else if (activeIdx < 0) encodeTape.scrollLeft = 0;
   updateTapeFades();
+}
+
+// The button: idle and paused show Play, playing shows Pause.
+function setPlayButton(mode) {
+  btnPlayEncode.classList.toggle('is-playing', mode === 'playing');
+  playEncodeLabel.textContent = mode === 'playing' ? 'Pause' : 'Play';
+  btnPlayEncode.title = mode === 'idle' ? 'Play' : 'Tap to pause or play, hold to stop';
+}
+
+// A paused run waits here at each symbol. The promise resolves true to carry
+// on, or false when the run was stopped while it waited.
+let wakeEncode = null;
+function waitIfPaused(runId) {
+  if (!state.encodePaused) return Promise.resolve(state.encodeRunId === runId);
+  return new Promise((resolve) => {
+    wakeEncode = resolve;
+  }).then(() => state.encodeRunId === runId);
+}
+function wakeEncodeLoop() {
+  const wake = wakeEncode;
+  wakeEncode = null;
+  wake?.();
+}
+
+// Pause keeps the place in the message; resume carries on from the same symbol.
+function pauseEncodePlayback() {
+  state.encodePaused = true;
+  stopHaptics();
+  AudioEngine.stopTone();
+  txOff();
+  setPlayButton('paused');
+}
+
+function resumeEncodePlayback() {
+  state.encodePaused = false;
+  setPlayButton('playing');
+  wakeEncodeLoop();
 }
 
 function stopEncodePlayback() {
   stopHaptics();
   state.encodeRunId++;
   state.isPlayingEncode = false;
+  state.encodePaused = false;
+  wakeEncodeLoop();
   AudioEngine.stopTone();
-  btnPlayEncode.classList.remove('stop-mode');
-  playEncodeLabel.textContent = 'Play';
+  setPlayButton('idle');
+  setAgentVibe(null);
+  tapeActiveIdx = -1;
   state.inspectLabel = '';
   renderActiveMorsePills();
   clearTreeHighlights();
@@ -723,13 +791,18 @@ async function startEncodePlayback() {
   state.isPlayingEncode = true;
   const runId = ++state.encodeRunId;
 
-  btnPlayEncode.classList.add('stop-mode');
-  playEncodeLabel.textContent = 'Stop';
+  setPlayButton('playing');
+  const songKey = songKeyFor(encodeInput.value);
+  if (songKey) {
+    songsPlayed++;
+    storeSet('morse-songs-played', songsPlayed);
+    setAgentVibe(songKey.toLowerCase());
+  }
   state.decodedText = '';
   renderReadout();
 
   for (let idx = 0; idx < raw.length; idx++) {
-    if (state.encodeRunId !== runId) return;
+    if (!(await waitIfPaused(runId))) return;
     const ch = raw[idx];
     renderEncodeChars(raw, idx);
 
@@ -749,7 +822,7 @@ async function startEncodePlayback() {
 
     let prefix = '';
     for (let s = 0; s < node.code.length; s++) {
-      if (state.encodeRunId !== runId) return;
+      if (!(await waitIfPaused(runId))) return;
       const sym = node.code[s];
       prefix += sym;
       const { playDot, playDash, playIntraGap } = getTimings();
@@ -780,25 +853,105 @@ async function startEncodePlayback() {
   if (state.encodeRunId === runId) {
     renderEncodeChars(raw, raw.length);
     state.isPlayingEncode = false;
+    setAgentVibe(null);
     setAgentState('DONE');
-    btnPlayEncode.classList.remove('stop-mode');
-    playEncodeLabel.textContent = 'Play';
+    setPlayButton('idle');
     state.inspectLabel = '';
     renderActiveMorsePills();
   }
 }
 
-btnPlayEncode.addEventListener('click', () => {
-  if (state.isPlayingEncode) {
-    stopEncodePlayback();
-  } else {
-    startEncodePlayback();
-  }
+// Tap: play, pause or resume. Hold: stop and go back to the start.
+function togglePlayEncode() {
+  if (!state.isPlayingEncode) startEncodePlayback();
+  else if (state.encodePaused) resumeEncodePlayback();
+  else pauseEncodePlayback();
+}
+bindTapHold(btnPlayEncode, togglePlayEncode, () => {
+  if (!state.isPlayingEncode) return false;
+  stopEncodePlayback();
 });
+
+// Hidden songs, not shown as presets. Type a cheat code as the whole message:
+// the verse fills the field and plays. Letters and spaces only, as the tape
+// has a symbol for each of these.
+const HIDDEN_SONGS = {
+  TWINKLE:
+    'TWINKLE TWINKLE LITTLE STAR HOW I WONDER WHAT YOU ARE UP ABOVE THE WORLD SO HIGH LIKE A DIAMOND IN THE SKY ' +
+    'WHEN THE BLAZING SUN IS GONE WHEN HE NOTHING SHINES UPON THEN YOU SHOW YOUR LITTLE LIGHT TWINKLE TWINKLE ALL THE NIGHT ' +
+    'THEN THE TRAVELLER IN THE DARK THANKS YOU FOR YOUR TINY SPARK HE COULD NOT SEE WHICH WAY TO GO IF YOU DID NOT TWINKLE SO ' +
+    'IN THE DARK BLUE SKY YOU KEEP AND OFTEN THRO MY CURTAINS PEEP FOR YOU NEVER SHUT YOUR EYE TILL THE SUN IS IN THE SKY ' +
+    'AS YOUR BRIGHT AND TINY SPARK LIGHTS THE TRAVELLER IN THE DARK THOUGH I KNOW NOT WHAT YOU ARE TWINKLE TWINKLE LITTLE STAR',
+  CHANDA: [
+    'CHANDA MAMA DOOR KE PUE PAKAYE BUR KE',
+    'CHANDA MAMA DOOR KE PUE PAKAYE BUR KE',
+    'AAP KHAAYE THAALI MEIN MUNNE KO DE PYAALI MEIN',
+    'AAP KHAAYE THAALI MEIN MUNNE KO DE PYAALI MEIN',
+    'CHANDA MAMA DOOR KE PUE PAKAYE BUR KE',
+    'PYAALI GAYI TOOT MUNNA GAYA ROOTH',
+    'PYAALI GAYI TOOT MUNNA GAYA ROOTH',
+    'LAAYENGE NAYI PYAALIYAN BAJA BAJAKE TAALIYAN',
+    'LAAYENGE NAYI PYAALIYAN BAJA BAJAKE TAALIYAN',
+    'MUNNE KO MANAYENGE HUM DOODH MALAAYI KHAAYENGE',
+    'CHANDA MAMA DOOR KE PUE PAKAYE BUR KE',
+    'AAP KHAAYE THAALI MEIN MUNNE KO DE PYAALI MEIN',
+    'CHANDA MAMA DOOR KE PUE PAKAYE BUR KE',
+    'UDAN KHATOLE BAITHKE MUNNA CHANDA KE GHAR JAAYEGA',
+    'UDAN KHATOLE BAITHKE MUNNA CHANDA KE GHAR JAAYEGA',
+    'TAARO KE SANG AANKH MICHOLI KHELKE DIL BEHLAAYEGA',
+    'KHEL KUD SE JAB MERE MUNNE KA DIL BHAR JAAYEGA',
+    'THUMAK THUMAK MERA MUNNA WAAPIS GHAR KO AAYEGA',
+    'CHANDA MAMA DUR KE PUE PAKAYE BUR KE',
+    'O CHANDA MAMA DUR KE PUE PAKAYE BUR KE',
+    'AAP KHAAYE THAALI MEIN MUNNE KO DE PYAALI MEIN',
+    'AAP KHAAYE THAALI MEIN MUNNE KO DE PYAALI MEIN',
+    'CHANDA MAMA DUR KE O PUE PAKAYE BUR KE'
+  ].join(' ')
+};
+
+// What the songbook shows about each song: its title, and the easter egg its
+// vibe is. Kept per browser, so a found song stays found.
+const SONG_INFO = {
+  TWINKLE: { title: 'Twinkle, Twinkle, Little Star', vibe: 'the face turns into a starfield' },
+  CHANDA: { title: 'Chanda Mama Door Ke', vibe: 'the face turns into a moon' }
+};
+function loadFoundSongs() {
+  try {
+    const list = JSON.parse(storeGet('morse-songs') || '[]');
+    return new Set(Array.isArray(list) ? list.filter((k) => SONG_INFO[k]) : []);
+  } catch {
+    return new Set();
+  }
+}
+const foundSongs = loadFoundSongs();
+let songsPlayed = Number(storeGet('morse-songs-played')) || 0;
+
+// The song whose verse is in the field, if the field still holds it exactly.
+function songKeyFor(text) {
+  return Object.keys(HIDDEN_SONGS).find((k) => HIDDEN_SONGS[k] === text) || null;
+}
+
+// The moment a cheat code is found: chime, buzz, the face lights, a burst and
+// a glow on the screen, a note with the song's name, and the song is stored.
+const encodeScreen = document.querySelector('.encode-screen');
+function revealSong(code) {
+  AudioEngine.playChime(true);
+  buzz(FEEL.milestone);
+  setAgentState('DONE');
+  spawnBurst(encodeScreen.getBoundingClientRect(), COLORS.dot);
+  encodeScreen.classList.remove('found');
+  void encodeScreen.offsetWidth; // restart the glow if it is still running
+  encodeScreen.classList.add('found');
+  flashEncodeNote(`found: ${code.toLowerCase()}`, 'ok');
+  foundSongs.add(code);
+  storeSet('morse-songs', JSON.stringify([...foundSongs]));
+}
 
 // Only letters and single spaces are kept; anything else is dropped with a
 // short note in the counter, so the field never silently ignores a key.
 encodeInput.addEventListener('input', () => {
+  // Changing the message ends a run, so the tape never shows an old message.
+  if (state.isPlayingEncode) stopEncodePlayback();
   const v = encodeInput.value;
   const cleaned = v.replace(/[^a-zA-Z0-9 .,?/<>]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '');
   if (cleaned !== v) {
@@ -807,6 +960,17 @@ encodeInput.addEventListener('input', () => {
     encodeInput.setSelectionRange(caret, caret);
     flashEncodeNote(/[^a-zA-Z0-9 .,?/<>]/.test(v) ? 'letters, digits and . , ? / only' : '');
   }
+  // A cheat code typed as the whole message: fill the verse in and play it.
+  const code = encodeInput.value.trim().toUpperCase();
+  const song = HIDDEN_SONGS[code];
+  if (song) {
+    encodeInput.value = song;
+    updateEncodeCount();
+    revealSong(code);
+    startEncodePlayback();
+    return;
+  }
+
   updateEncodeCount();
   if (!state.isPlayingEncode) {
     renderEncodeChars(encodeInput.value, -1);
@@ -844,8 +1008,7 @@ bindTapHold(
 encodeInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    if (state.isPlayingEncode) stopEncodePlayback();
-    else startEncodePlayback();
+    togglePlayEncode();
   }
 });
 
@@ -1037,6 +1200,7 @@ function renderQuizWord(tone = '') {
     cell.className = `qw-cell ${done ? 'done' : k === state.quizWordIdx ? 'current' : 'next'}`;
     if (tone === 'miss' && k === state.quizWordIdx) cell.classList.add('miss');
     cell.textContent = ear && !done ? '?' : ch;
+    if (cell.textContent === '0') cell.classList.add('zero');
     elQuizWord.appendChild(cell);
   });
   elQuizWord.setAttribute(
@@ -1111,6 +1275,7 @@ function updateQuizUI(promptMsg, tone = '', reveal = false) {
   const node = NODE_BY_ID[state.quizTarget];
   const ear = state.quizEar;
   elQuizTarget.textContent = ear && !reveal ? '?' : state.quizTarget;
+  elQuizTarget.classList.toggle('zero', elQuizTarget.textContent === '0');
   elQuizTarget.classList.toggle('is-ear', ear && !reveal);
   elQuizTarget.setAttribute('aria-label', ear && !reveal ? 'Hear the letter again' : `Hear ${state.quizTarget}`);
   elQuizPrompt.textContent = promptMsg;
@@ -1583,8 +1748,46 @@ document.getElementById('btnAddSpace').addEventListener('click', () => {
   }
 });
 
-document.getElementById('agentFaceBox').addEventListener('click', () => {
+// The agent face blinks when tapped and opens the songbook: songs found, stats
+// and easter eggs.
+const btnAgentFace = document.getElementById('agentFaceBox');
+const songbook = document.getElementById('songbook');
+function renderSongbook() {
+  const list = document.getElementById('songbookList');
+  list.innerHTML = '';
+  for (const key of Object.keys(HIDDEN_SONGS)) {
+    const found = foundSongs.has(key);
+    const row = document.createElement('li');
+    row.className = `song-row${found ? ' found' : ''}`;
+    const name = document.createElement('b');
+    const note = document.createElement('span');
+    name.textContent = found ? SONG_INFO[key].title : '???';
+    note.textContent = found ? `code ${key} · ${SONG_INFO[key].vibe}` : 'hidden song: find its cheat code';
+    row.append(name, note);
+    list.appendChild(row);
+  }
+  document.getElementById('songbookCount').textContent = `${foundSongs.size} / ${Object.keys(HIDDEN_SONGS).length}`;
+  document.getElementById('statBest').textContent = String(state.quizBest);
+  document.getElementById('statLetters').textContent = String(Object.keys(quizStats).length);
+  document.getElementById('statPlayed').textContent = String(songsPlayed);
+}
+function setSongbookOpen(open) {
+  songbook.hidden = !open;
+  btnAgentFace.setAttribute('aria-expanded', String(open));
+  if (open) renderSongbook();
+}
+btnAgentFace.addEventListener('click', () => {
   triggerAgentBlink();
+  setSongbookOpen(songbook.hidden);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!songbook.hidden && !songbook.contains(e.target) && !btnAgentFace.contains(e.target)) setSongbookOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !songbook.hidden) {
+    setSongbookOpen(false);
+    btnAgentFace.focus();
+  }
 });
 
 /* =======================================================================

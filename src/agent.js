@@ -39,7 +39,8 @@ export const agent = {
   jitterX: new Spring(0, 520, 16),
   color: COLORS.dot,
   typingText: '',
-  lastShapeKey: ''
+  lastShapeKey: '',
+  vibe: null // 'twinkle' | 'chanda' while a found song plays, else null
 };
 
 /* =======================================================================
@@ -361,6 +362,84 @@ function drawTyping(pix, t) {
   });
 }
 
+/* ---------- VIBES: the face while a found song plays ---------- */
+const MOON = '#fde68a'; // the moon's warm white
+
+// Twinkle: a starfield around the face, each star blinking at its own pace.
+const STARS = [
+  [0, 0, 0.0, 1.3], [5, 0, 1.7, 0.9], [12, 0, 3.1, 1.1], [1, 3, 2.2, 1.6], [11, 3, 0.4, 1.0],
+  [6, 4, 4.0, 1.4], [2, 5, 0.2, 0.7], [10, 5, 2.5, 1.1], [0, 8, 5.0, 0.8], [6, 8, 2.8, 1.2],
+  [12, 8, 1.1, 1.5], [3, 7, 0.9, 1.9], [9, 7, 3.6, 1.3]
+];
+// Chanda: stars at the edges, around the moon in the middle.
+const MOON_STARS = [
+  [0, 1, 0.5, 1.2], [1, 6, 2.0, 0.9], [11, 1, 3.3, 1.4], [12, 5, 1.2, 1.0],
+  [10, 7, 4.1, 1.6], [0, 4, 5.3, 1.1], [12, 2, 2.6, 0.8]
+];
+
+/** Lit dot, keeping the brighter of two if they overlap. */
+function setPix(pix, col, row, i, c) {
+  if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
+  const idx = row * COLS + col;
+  if (!pix[idx] || pix[idx].i < i) pix[idx] = { i, c };
+}
+
+function twinkleStars(pix, t, stars) {
+  for (const [col, row, phase, speed] of stars) {
+    const s = reduceMotion() ? 0.6 : Math.pow(0.5 + 0.5 * Math.sin(t * speed * 2.2 + phase), 3);
+    setPix(pix, col, row, 0.18 + 0.82 * s, INK);
+    if (s > 0.8 && !reduceMotion()) {
+      for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) setPix(pix, col + dc, row + dr, 0.28, INK);
+    }
+  }
+}
+
+function drawArt(pix, art, col, row, color) {
+  art.forEach((line, r) => {
+    [...line].forEach((ch, c) => {
+      if (ch === '#') setPix(pix, col + c, row + r, 1, color);
+    });
+  });
+}
+
+function drawTwinkle(pix, t) {
+  twinkleStars(pix, t, STARS);
+  // The face is happy: ^ ^ eyes and a smile, in the signal green.
+  drawArt(pix, EYES.happy.art, EYES.happy.left, EYE_ROW, COLORS.dot);
+  drawArt(pix, EYES.happy.art, EYES.happy.right, EYE_ROW, COLORS.dot);
+  drawArt(pix, MOUTHS.smile, MOUTH_COL, MOUTH_ROW, COLORS.dot);
+}
+
+function drawMoon(pix, t) {
+  const still = reduceMotion();
+  const drift = still ? 0 : Math.sin(t * 0.6) * 0.35; // the moon rises and sinks slowly
+  const glow = still ? 0.92 : 0.84 + 0.16 * Math.sin(t * 1.3);
+  const cx = 5.2;
+  const cy = 4 + drift;
+  const R = 3.4; // the moon
+  const bx = 7.0;
+  const by = 3.4 + drift;
+  const Rb = 2.9; // a second disc bites out of it, leaving a crescent
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const d = Math.max(Math.hypot(col - cx, row - cy) - R, Rb - Math.hypot(col - bx, row - by));
+      const i = clamp01(0.5 - d / 0.55) * glow;
+      if (i > 0.04) setPix(pix, col, row, i, MOON);
+      else if (d < 1.2) setPix(pix, col, row, 0.1, MOON); // a faint halo
+    }
+  }
+  // A sleepy eye: two dark dots on the moon's face.
+  const row = 4;
+  pix[row * COLS + 3] = { i: 1, c: '#0a0a09' };
+  pix[row * COLS + 4] = { i: 1, c: '#0a0a09' };
+  twinkleStars(pix, t, MOON_STARS);
+}
+
+function drawVibe(pix, t) {
+  if (agent.vibe === 'twinkle') drawTwinkle(pix, t);
+  else drawMoon(pix, t);
+}
+
 /* =======================================================================
    DOM
    ======================================================================= */
@@ -399,6 +478,8 @@ function ensureMatrix() {
    State
    ======================================================================= */
 export function setAgentState(mode, options = {}) {
+  // A song's vibe holds while it plays: keying and decoding do not take the face over.
+  if (agent.vibe && (mode === 'KEYING' || mode === 'DECODED')) return;
   // Typing keeps flowing across keystrokes; only the text and timer refresh.
   if (mode === 'TYPING' && agent.mode === 'TYPING') {
     agent.typingText = options.text ?? agent.typingText;
@@ -433,6 +514,13 @@ export function setAgentState(mode, options = {}) {
   }
 }
 
+/** A found song starts (kind: 'twinkle' or 'chanda') or stops (null); the face vibes to it. */
+export function setAgentVibe(kind) {
+  agent.vibe = kind || null;
+  agent.modeT = 0;
+  agent.lastShapeKey = '';
+}
+
 export function triggerAgentBlink() {
   if (agent.mode !== 'IDLE' && agent.mode !== 'KEYING') return;
   if (reduceMotion()) return;
@@ -450,7 +538,8 @@ export function renderAgent(dt) {
   agent.jitterX.step(dt);
 
   const pix = Array.from({ length: COLS * ROWS }, () => null);
-  if (agent.mode === 'DONE') drawDone(pix, agent.modeT);
+  if (agent.vibe) drawVibe(pix, agent.modeT);
+  else if (agent.mode === 'DONE') drawDone(pix, agent.modeT);
   else if (agent.mode === 'STUCK') drawStuck(pix, agent.modeT);
   else if (agent.mode === 'TYPING') drawTyping(pix, agent.modeT);
   else pixelArt(pix);
