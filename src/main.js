@@ -438,7 +438,7 @@ function handleBackspace() {
   }
 }
 
-// Keyboard controls (Space = key, G or Left = dash, H or Right = dot, Backspace = delete)
+// Keyboard controls (Space = key, F or Left = dash, J or Right = dot, Backspace = delete)
 window.addEventListener('keydown', (e) => {
   const active = document.activeElement;
   if (active && active.tagName === 'INPUT') return;
@@ -450,10 +450,10 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (active && active !== document.body && active !== thumbBtn) active.blur();
     if (!e.repeat) handleKeyerDown();
-  } else if (e.code === 'KeyH' || e.code === 'ArrowRight') {
+  } else if (e.code === 'KeyJ' || e.code === 'ArrowRight') {
     e.preventDefault();
     if (!e.repeat) tapPaddle('.', btnDotPaddle);
-  } else if (e.code === 'KeyG' || e.code === 'ArrowLeft') {
+  } else if (e.code === 'KeyF' || e.code === 'ArrowLeft') {
     e.preventDefault();
     if (!e.repeat) tapPaddle('-', btnDashPaddle);
   } else if (e.code === 'Backspace') {

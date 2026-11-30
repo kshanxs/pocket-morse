@@ -74,8 +74,8 @@ them. Type one as `<SK>`.
 | Input | Action |
 | --- | --- |
 | Hold `Space` or the KEY | Key a symbol: short for a dot, long for a dash |
-| `H` or `→`, the dot pad | A dot |
-| `G` or `←`, the dash pad | A dash |
+| `J` or `→`, the dot pad | A dot |
+| `F` or `←`, the dash pad | A dash |
 | `Backspace` | Delete the last symbol or letter |
 | Tap a letter on the board | Hear it and see its path |
 | Speed wheel | Drag sideways, scroll, or arrow keys when selected |
