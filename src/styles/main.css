@@ -1071,7 +1071,7 @@ html[data-theme='light'] .pcb-target-led {
 
 /* Light theme: a blurred glow turns into haze on a pale display (and smeared
    the face's eyes into blobs). There the glow layers become a crisp, solid
-   underlay below the LED dot grid, and the ambient wash is switched off. */
+   underlay below the LED dot grid, and the board's ambient wash is switched off. */
 html[data-theme='light'] #pcbActiveTracesBloom,
 html[data-theme='light'] #pcbNodesBloomLayer,
 html[data-theme='light'] #agentBloomLayer {
@@ -1086,8 +1086,7 @@ html[data-theme='light'] #agentCrispLayer {
   mask: none;
 }
 
-html[data-theme='light'] #pcbAmbientLayer,
-html[data-theme='light'] #agentAmbient {
+html[data-theme='light'] #pcbAmbientLayer {
   opacity: 0;
 }
 

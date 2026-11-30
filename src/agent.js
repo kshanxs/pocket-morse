@@ -31,12 +31,13 @@ export const agent = {
   lastShapeKey: ''
 };
 
-/* ---------- Pixel art (# = lit). Eyes are 3 x 4, mouths 5 x 2. ---------- */
+/* ---------- Pixel art (# = lit). Each eye has its left and right column,
+   so 2-wide and 3-wide eyes both sit symmetric around the centre column 6. ---------- */
 const EYES = {
-  open: ['.#.', '###', '###', '.#.'],
-  blink: ['...', '...', '###', '...'],
-  happy: ['.#.', '#.#', '...', '...'],
-  cross: ['#.#', '.#.', '#.#', '...']
+  open: { art: ['##', '##', '##'], left: 3, right: 8 },
+  blink: { art: ['..', '..', '##'], left: 3, right: 8 },
+  happy: { art: ['.#.', '#.#'], left: 2, right: 8 },
+  cross: { art: ['#.#', '.#.', '#.#'], left: 2, right: 8 }
 };
 const MOUTHS = {
   neutral: ['.....', '.###.'],
@@ -44,8 +45,6 @@ const MOUTHS = {
   smile: ['#...#', '.###.'],
   frown: ['.###.', '#...#']
 };
-const LEFT_EYE_COL = 3;
-const RIGHT_EYE_COL = 7;
 const EYE_ROW = 1;
 const MOUTH_COL = 4;
 const MOUTH_ROW = 6;
@@ -83,8 +82,8 @@ function litPixels() {
       });
     });
   };
-  put(eye, LEFT_EYE_COL + gx, EYE_ROW + gy);
-  put(eye, RIGHT_EYE_COL + gx, EYE_ROW + gy);
+  put(eye.art, eye.left + gx, EYE_ROW + gy);
+  put(eye.art, eye.right + gx, EYE_ROW + gy);
   put(MOUTHS[mouth], MOUTH_COL, MOUTH_ROW);
   return lit;
 }
@@ -172,6 +171,4 @@ export function renderAgent(dt) {
     bloomDots[i].setAttribute('fill', on ? agent.color : 'none');
     offDots[i].style.visibility = on ? 'hidden' : '';
   }
-  const ambient = document.getElementById('agentAmbient');
-  if (ambient) ambient.setAttribute('fill', agent.color);
 }

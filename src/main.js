@@ -700,7 +700,6 @@ toggleGlow.addEventListener('click', () => {
   document.getElementById('pcbActiveTracesBloom').style.display = bloomDisp;
   document.getElementById('pcbNodesBloomLayer').style.display = bloomDisp;
   document.getElementById('agentBloomLayer').style.display = bloomDisp;
-  document.getElementById('agentAmbient').style.display = bloomDisp;
 });
 
 // Sound Toggle
