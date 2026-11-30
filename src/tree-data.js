@@ -7,23 +7,30 @@
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** LED palettes. `classic` is green/red; `contrast` is a colour-blind safe cyan/amber. */
+/**
+ * LED palettes. `classic` is green/red; `contrast` is a colour-blind safe
+ * cyan/amber. The light theme lights LEDs on a pale display, so it uses
+ * deeper versions of the same hues (keep in step with main.css).
+ */
 export const PALETTES = {
   classic: { dot: '#22ff66', dash: '#ff4422', rootGold: '#fbbf24' },
   contrast: { dot: '#22d3ee', dash: '#ffa31a', rootGold: '#f1f5f9' }
+};
+const LIGHT_PALETTES = {
+  classic: { dot: '#12a150', dash: '#e03a17', rootGold: '#c98a00' },
+  contrast: { dot: '#0891b2', dash: '#d97706', rootGold: '#64748b' }
 };
 
 // Mutable: applyPalette() swaps the LED colours in place.
 export const COLORS = {
   ...PALETTES.classic,
   rootCyan: '#38bdf8',
-  error: '#ff3344',
-  silkscreen: 'rgba(203, 213, 225, 0.25)',
-  silkscreenText: 'rgba(226, 232, 240, 0.78)'
+  error: '#ff3344'
 };
 
-export function applyPalette(name) {
-  Object.assign(COLORS, PALETTES[name] || PALETTES.classic);
+export function applyPalette(name, theme = 'dark') {
+  const set = theme === 'light' ? LIGHT_PALETTES : PALETTES;
+  Object.assign(COLORS, set[name] || set.classic);
 }
 
 const LETTERS = {

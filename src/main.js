@@ -729,11 +729,14 @@ function syncLookButtons() {
   if (meta) meta.setAttribute('content', THEME_COLOR[`${root.dataset.design}:${root.dataset.theme}`] || '#0e0e10');
 }
 function applyTheme(theme) {
+  const changed = document.documentElement.getAttribute('data-theme') !== theme;
   document.documentElement.setAttribute('data-theme', theme);
   try {
     localStorage.setItem('morse-theme', theme);
   } catch {}
   syncLookButtons();
+  // LEDs use deeper colours on the light display, so redraw the board
+  if (changed) refreshLedColours(true);
 }
 function applyDesign(design) {
   document.documentElement.setAttribute('data-design', design);
@@ -752,9 +755,18 @@ document.querySelectorAll('[data-design-opt]').forEach((b) => {
 
 // Colour-blind safe palette (rebuilds the board with the new LED colours)
 const btnPalette = document.getElementById('btnPalette');
+/** Apply the LED colours for the current palette and theme. */
+function refreshLedColours(rebuild) {
+  applyPalette(state.palette, document.documentElement.getAttribute('data-theme'));
+  if (rebuild) {
+    rebuildBoard();
+    agent.lastShapeKey = '';
+    setAgentState('IDLE');
+  }
+}
 function setPalette(name, rebuild = true) {
   state.palette = name === 'contrast' ? 'contrast' : 'classic';
-  applyPalette(state.palette);
+  applyPalette(state.palette, document.documentElement.getAttribute('data-theme'));
   document.documentElement.setAttribute('data-palette', state.palette);
   btnPalette.setAttribute('aria-pressed', String(state.palette === 'contrast'));
   btnPalette.classList.toggle('on', state.palette === 'contrast');
@@ -973,12 +985,13 @@ function init() {
   try {
     stored = localStorage.getItem('morse-theme');
   } catch {}
-  if (stored === 'dark' || stored === 'light') applyTheme(stored);
+  if (stored === 'dark' || stored === 'light') document.documentElement.setAttribute('data-theme', stored);
   syncLookButtons();
 
   try {
     if (localStorage.getItem('morse-palette') === 'contrast') setPalette('contrast', false);
   } catch {}
+  refreshLedColours(false);
 
   initPcbInteractions(inspectNode);
   rebuildBoard();

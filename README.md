@@ -26,12 +26,15 @@ bun run preview      # serve dist/
 Two looks, each with a dark and a light theme, chosen in the settings sheet
 (the speed button in the toolbar) and saved per browser:
 
-- **Instrument**: one black handheld. Colour only comes from light: the LEDs,
-  the KEY lamp and the dot and dash shapes. The light theme changes the page
-  and toolbar; the device stays black.
+- **Instrument**: one plain handheld, black in the dark theme and white in
+  the light one. Colour only comes from light: the LEDs, the KEY lamp and the
+  dot and dash shapes.
 - **Synth**: an anodised (dark) or aluminium (light) body with colour-coded
-  keys: a yellow KEY and Play, dark paddles with coloured dot and dash marks,
-  numbered mode keys and lowercase mono labels. The displays stay black.
+  keys: a yellow KEY and Play, paddles with coloured dot and dash marks,
+  numbered mode keys and lowercase mono labels.
+
+The light theme is light all the way through, displays and LED board
+included; the LEDs use deeper colours there so they read on a pale surface.
 
 Both are pure CSS: `html[data-design]` x `html[data-theme]` select a token set
 at the top of `src/styles/main.css`. The decoded text uses Doto, a dot-matrix
