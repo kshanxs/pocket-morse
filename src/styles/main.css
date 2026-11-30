@@ -1,5 +1,5 @@
 /* =========================================================================
-   POCKET LED MORSE TRAINER: DESIGN TOKENS
+   POCKET MORSE: DESIGN TOKENS
    Two looks x two themes, all in CSS:
      html[data-design="instrument" | "synth"]  x  html[data-theme="dark" | "light"]
    Instrument: one plain handheld (black or white); colour lives only in light (LEDs).

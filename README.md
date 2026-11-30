@@ -1,4 +1,4 @@
-# Pocket LED · Morse Code Trainer
+# Pocket Morse
 
 A single-page "pocket hardware" Morse code trainer: a glowing 26-letter binary
 tree rendered as a micro-LED PCB, a spring-physics agent face, a Web Audio CW
@@ -10,7 +10,7 @@ No framework: plain ES modules, CSS and SVG.
 ## Run
 
 ```bash
-cd "morse code"
+cd pocket-morse
 bun install          # from bun.lock
 bun run dev          # vp dev, http://localhost:5173
 bun run test         # vp test: tree data and board layout rules

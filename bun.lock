@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "pocket-led-morse-trainer",
+      "name": "pocket-morse",
       "devDependencies": {
         "vite-plus": "1.8.0",
       },

@@ -1,5 +1,5 @@
 /**
- * Pocket LED Morse Trainer — app entry point.
+ * Pocket Morse: app entry point.
  * Wires together: tree data, PCB builder, keyer input, encode & quiz
  * modes, the agent face, the physics loop and the toolbar controls.
  */
