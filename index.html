@@ -112,9 +112,41 @@
         </div>
       </div>
 
+      <!-- Stats: opens from the agent face -->
+      <div class="settings-sheet stats-sheet" id="statsSheet" role="dialog" aria-labelledby="statsTitle" hidden>
+        <div class="stats-head">
+          <span class="sheet-label" id="statsTitle">stats</span>
+          <span class="stats-sub">from your quiz practice</span>
+        </div>
+
+        <!-- Three readouts on one screen -->
+        <dl class="stats-readouts">
+          <div class="stats-readout"><dd id="statBest">–</dd><dt>best streak</dt></div>
+          <div class="stats-readout"><dd id="statLetters">–</dd><dt>letters met</dt></div>
+          <div class="stats-readout"><dd id="statAccuracy">–</dd><dt>accuracy</dt></div>
+        </dl>
+
+        <!-- A to Z: how well each letter is known; tap one to hear it -->
+        <div class="stats-letters">
+          <div class="stats-letter-grid" id="statsLetterGrid" role="group" aria-label="Letters: tap one to hear it"></div>
+          <div class="stats-legend" aria-hidden="true">
+            <span><i class="lv-new"></i>new</span>
+            <span><i class="lv-shaky"></i>shaky</span>
+            <span><i class="lv-ok"></i>getting there</span>
+            <span><i class="lv-solid"></i>solid</span>
+          </div>
+        </div>
+
+        <!-- What to practise next, or how to start -->
+        <div class="stats-foot">
+          <p class="stats-next" id="statsNext"></p>
+          <button type="button" class="led-key stats-go" id="btnStatsQuiz"><span id="btnStatsQuizLabel">Practise</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5L12 8l-3.5 3.5" /></svg></button>
+        </div>
+      </div>
+
       <!-- Readout: recessed OLED/LCD display window -->
       <div class="window" aria-label="Readout">
-        <button type="button" class="agent-face-box" id="agentFaceBox" aria-label="Status face, tap to blink">
+        <button type="button" class="agent-face-box" id="agentFaceBox" aria-label="Status face: tap to blink and open stats" aria-expanded="false" aria-controls="statsSheet">
           <svg viewBox="0 0 40 30" id="agentSvg" aria-hidden="true">
             <!-- 13 x 9 dot matrix, drawn by src/agent.js -->
             <g id="agentOffLayer"></g>
@@ -232,7 +264,7 @@
           </div>
           <button type="button" class="cap cap-primary" id="btnPlayEncode">
             <svg class="i-play" viewBox="0 0 18 18" aria-hidden="true"><path d="M6 4.5v9l7-4.5z" /></svg>
-            <svg class="i-stop" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="5" width="8" height="8" rx="1.5" /></svg>
+            <svg class="i-pause" viewBox="0 0 18 18" aria-hidden="true"><rect x="5" y="4.5" width="2.8" height="9" rx="1" /><rect x="10.2" y="4.5" width="2.8" height="9" rx="1" /></svg>
             <span id="playEncodeLabel">Play</span>
           </button>
         </div>

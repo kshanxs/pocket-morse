@@ -334,8 +334,9 @@ button {
   color: var(--body-text);
 }
 
+/* Sans, not mono: the mono zero has a dot in it and reads badly here */
 .strip-model {
-  font: 600 10px/1 var(--font-mono);
+  font: 600 10px/1 var(--font-sans);
   letter-spacing: 0.04em;
   text-transform: lowercase;
   color: var(--body-text-3);
@@ -472,6 +473,16 @@ html[data-theme='dark'] .strip-btn .i-moon {
 
 .tape-wrap {
   min-width: 0;
+}
+
+/* A zero in the dot-matrix font reads badly, so it is set in the sans font
+   wherever the dot-matrix font shows: readout, tape, quiz letter and word */
+.readout-text .zero,
+.tape-cell b.zero,
+.quiz-letter-badge.zero,
+.qw-cell.zero {
+  font-family: var(--font-sans);
+  font-weight: 700;
 }
 
 .readout-text {
@@ -1105,16 +1116,16 @@ html[data-theme='dark'] .strip-btn .i-moon {
   stroke: none;
 }
 
-.cap-primary .i-stop,
-.cap-primary.stop-mode .i-play {
+.cap-primary .i-pause,
+.cap-primary.is-playing .i-play {
   display: none;
 }
 
-.cap-primary.stop-mode .i-stop {
+.cap-primary.is-playing .i-pause {
   display: block;
 }
 
-.cap-primary.stop-mode {
+.cap-primary.is-playing {
   background: var(--sel);
   color: var(--sel-ink);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 var(--cap-edge), var(--cap-shadow);
@@ -1394,6 +1405,8 @@ html[data-theme='dark'] .strip-btn .i-moon {
   align-items: stretch;
   gap: 4px;
   height: 50px;
+  /* room for the playing letter to grow without being clipped */
+  padding: 3px 0;
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
@@ -1474,7 +1487,10 @@ html[data-theme='dark'] .strip-btn .i-moon {
   padding: 5px 8px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.04);
-  transition: background-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+  transition:
+    transform 260ms var(--ease),
+    background-color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease);
   /* Long messages: cells scrolled out of view skip layout and paint */
   content-visibility: auto;
   contain-intrinsic-size: auto 40px auto 52px;
@@ -1519,7 +1535,10 @@ html[data-theme='dark'] .strip-btn .i-moon {
   opacity: 0.4;
 }
 
+/* The playing letter sits in the middle of the tape and swells a little */
 .tape-cell.active {
+  z-index: 1;
+  transform: scale(1.14);
   background: color-mix(in srgb, var(--orange) 14%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--orange);
 }
@@ -2507,6 +2526,264 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   display: none;
 }
 
+/* Stats: opened from the agent face. Readouts and the letter grid sit on
+   black screens like the rest of the device; the sheet is the body. */
+.stats-sheet {
+  left: 10px;
+  right: 10px;
+  width: auto;
+  max-width: 460px;
+  gap: 12px;
+  padding: 14px;
+}
+
+.stats-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stats-sub {
+  font: 500 10px/1 var(--font-mono);
+  text-transform: lowercase;
+  color: var(--body-text-3);
+}
+
+/* Three readouts on one screen, split by hairlines */
+.stats-readouts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 12px 0 10px;
+  border-radius: var(--r-well);
+  background: var(--well);
+  box-shadow: var(--well-shadow), 0 0 0 1px var(--body-line);
+}
+
+.stats-readout {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.stats-readout + .stats-readout {
+  border-left: 1px solid var(--well-line);
+}
+
+/* Sans, not the dot-matrix font: its zero reads badly (see .zero) */
+.stats-readout dd {
+  margin: 0;
+  font: 700 24px/1 var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: var(--well-text);
+}
+
+.stats-readout dd small {
+  margin-left: 1px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--well-text-3);
+}
+
+.stats-readout:first-child dd {
+  color: var(--orange);
+}
+
+.stats-readout dt {
+  font: 500 10px/1 var(--font-mono);
+  color: var(--well-text-3);
+}
+
+.stats-sheet.is-empty .stats-readout dd {
+  color: var(--well-text-3);
+}
+
+/* A to Z, 13 a row; each letter lit by how well it is known */
+.stats-letters {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--r-well);
+  background: var(--well);
+  box-shadow: var(--well-shadow), 0 0 0 1px var(--body-line);
+}
+
+.stats-letter-grid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.stats-letter {
+  --lv: var(--meter-off);
+  position: relative;
+  aspect-ratio: 1 / 1.15;
+  min-width: 0;
+  padding: 0 0 3px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  font: 900 13px/1 var(--font-display);
+  color: var(--well-text-3);
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+
+/* The level bar under each letter */
+.stats-letter::after {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--lv);
+}
+
+.stats-letter:active {
+  transform: scale(0.92);
+}
+
+.stats-letter:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 1px;
+}
+
+.stats-letter[data-level='shaky'] {
+  --lv: var(--screen-dash-ink);
+  color: var(--well-text);
+  background: color-mix(in srgb, var(--screen-dash-ink) 14%, transparent);
+}
+
+.stats-letter[data-level='ok'] {
+  --lv: var(--well-text-2);
+  color: var(--well-text);
+}
+
+.stats-letter[data-level='solid'] {
+  --lv: var(--screen-dot-ink);
+  color: var(--screen-dot-ink);
+  background: color-mix(in srgb, var(--screen-dot-ink) 12%, transparent);
+}
+
+.stats-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font: 500 10px/1 var(--font-mono);
+  color: var(--well-text-3);
+}
+
+.stats-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stats-legend i {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--meter-off);
+}
+
+.stats-legend .lv-shaky {
+  background: var(--screen-dash-ink);
+}
+
+.stats-legend .lv-ok {
+  background: var(--well-text-2);
+}
+
+.stats-legend .lv-solid {
+  background: var(--screen-dot-ink);
+}
+
+/* What to practise next, and the way into the quiz */
+.stats-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Same voice as the sheet's labels: small lowercase mono */
+.stats-next {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: 500 11px/1.5 var(--font-mono);
+  text-transform: lowercase;
+  color: var(--body-text-2);
+}
+
+.stats-next b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--well);
+  font: 900 12px/1 var(--font-display);
+  text-transform: none;
+  color: var(--screen-dash-ink);
+  vertical-align: middle;
+}
+
+/* An action, not a toggle: an arrow instead of the light */
+.stats-go {
+  flex-shrink: 0;
+  padding: 0 10px 0 12px;
+}
+
+.stats-go::before {
+  display: none;
+}
+
+.stats-go svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (hover: hover) {
+  .stats-letter:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* Narrow phones: less padding and gap, so each letter stays wide enough to tap */
+@media (max-width: 380px) {
+  .stats-sheet {
+    padding: 12px;
+  }
+  .stats-letters {
+    padding: 8px;
+  }
+  .stats-letter-grid {
+    gap: 3px;
+  }
+  .stats-letter {
+    font-size: 11px;
+  }
+  .stats-readout dd {
+    font-size: 21px;
+  }
+}
+
 .strip-btn[aria-expanded='true'] {
   background: var(--sel);
   color: var(--sel-ink);
@@ -2684,10 +2961,10 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
     background-color: var(--pad-hover);
   }
   .thumb-switch:not(.is-down):hover,
-  .cap-primary:not(.stop-mode):hover {
+  .cap-primary:not(.is-playing):hover {
     background-color: var(--orange-hover);
   }
-  .cap-primary.stop-mode:hover {
+  .cap-primary.is-playing:hover {
     background-color: var(--sel);
     filter: brightness(1.15);
   }

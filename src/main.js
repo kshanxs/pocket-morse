@@ -76,7 +76,8 @@ const state = {
   letterGapActive: false,
 
   // Encode playback state
-  isPlayingEncode: false,
+  isPlayingEncode: false, // a run is going, playing or paused
+  encodePaused: false,
   encodeRunId: 0,
 
   // Inspect playback state
@@ -150,8 +151,11 @@ function escapeHtml(str) {
 }
 
 // Prosigns are kept in text as <SK> and shown with a bar over the letters.
+// A zero is set in the sans font: the dot-matrix zero reads badly.
 function textHtml(text) {
-  return escapeHtml(text).replace(/&lt;([A-Z]{2})&gt;/g, '<span class="prosign">$1</span>');
+  return escapeHtml(text)
+    .replace(/0/g, '<span class="zero">0</span>')
+    .replace(/&lt;([A-Z]{2})&gt;/g, '<span class="prosign">$1</span>');
 }
 
 function renderReadout() {
@@ -620,6 +624,36 @@ const updateTapeFades = () => updateScrollFades(encodeTape);
 makeSideScroller(encodeTape);
 window.addEventListener('resize', fitEncodeTape);
 
+// The playing letter sits in the middle of the tape and the tape eases there.
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+function centreTape(idx) {
+  const cell = encodeTape.children[idx];
+  if (!cell) return;
+  const max = encodeTape.scrollWidth - encodeTape.clientWidth;
+  const left = cell.offsetLeft + cell.offsetWidth / 2 - encodeTape.clientWidth / 2;
+  encodeTape.scrollTo({
+    left: Math.max(0, Math.min(max, left)),
+    behavior: reduceMotion.matches ? 'auto' : 'smooth'
+  });
+}
+
+// Steering by hand: the tape stays where the player puts it. Once they stop
+// touching it for a moment, it comes back to the letter being played.
+const TAPE_RETURN_MS = 2500;
+let tapeHeld = false;
+let tapeReturnTimer = 0;
+let tapeActiveIdx = -1; // the letter being played, -1 when none
+function tapeTouched() {
+  tapeHeld = true;
+  clearTimeout(tapeReturnTimer);
+  tapeReturnTimer = setTimeout(() => {
+    tapeHeld = false;
+    if (tapeActiveIdx >= 0) centreTape(tapeActiveIdx);
+  }, TAPE_RETURN_MS);
+}
+encodeTape.addEventListener('pointerdown', tapeTouched, { passive: true });
+encodeTape.addEventListener('wheel', tapeTouched, { passive: true });
+
 // Draw the message as a tape of letter cells. `activeIdx` is the letter
 // being played (cells before it are done); -1 = not playing.
 let tapeMarked = false; // some cells carry done/active marks from playback
@@ -637,6 +671,7 @@ function makeTapeCell(ch) {
   const info = CHAR_BY_ID[ch];
   letter.textContent = info.label;
   if (info.kind === 'prosign') letter.className = 'prosign';
+  if (ch === '0') letter.classList.add('zero');
   const syms = document.createElement('span');
   syms.className = 'tape-syms';
   appendSymbolChips(syms, info.code);
@@ -682,27 +717,59 @@ function renderEncodeChars(text, activeIdx = -1) {
   if (activeIdx < 0) fitEncodeTape();
   else encodeTape.classList.toggle('is-compact', wasCompact);
 
-  // Keep the playing letter in view without scrolling the page.
-  if (activeCell) {
-    const left = activeCell.offsetLeft; // tape is position: relative
-    const right = left + activeCell.offsetWidth;
-    if (left < encodeTape.scrollLeft + 8) encodeTape.scrollLeft = left - 8;
-    else if (right > encodeTape.scrollLeft + encodeTape.clientWidth - 8) {
-      encodeTape.scrollLeft = right - encodeTape.clientWidth + 8;
-    }
-  } else if (activeIdx < 0) {
-    encodeTape.scrollLeft = 0;
-  }
+  // The playing letter stays centred, unless the player is steering the tape.
+  tapeActiveIdx = activeCell ? activeIdx : -1;
+  if (activeCell && !tapeHeld) centreTape(activeIdx);
+  else if (activeIdx < 0) encodeTape.scrollLeft = 0;
   updateTapeFades();
+}
+
+// The button: idle and paused show Play, playing shows Pause.
+function setPlayButton(mode) {
+  btnPlayEncode.classList.toggle('is-playing', mode === 'playing');
+  playEncodeLabel.textContent = mode === 'playing' ? 'Pause' : 'Play';
+  btnPlayEncode.title = mode === 'idle' ? 'Play' : 'Tap to pause or play, hold to stop';
+}
+
+// A paused run waits here at each symbol. The promise resolves true to carry
+// on, or false when the run was stopped while it waited.
+let wakeEncode = null;
+function waitIfPaused(runId) {
+  if (!state.encodePaused) return Promise.resolve(state.encodeRunId === runId);
+  return new Promise((resolve) => {
+    wakeEncode = resolve;
+  }).then(() => state.encodeRunId === runId);
+}
+function wakeEncodeLoop() {
+  const wake = wakeEncode;
+  wakeEncode = null;
+  wake?.();
+}
+
+// Pause keeps the place in the message; resume carries on from the same symbol.
+function pauseEncodePlayback() {
+  state.encodePaused = true;
+  stopHaptics();
+  AudioEngine.stopTone();
+  txOff();
+  setPlayButton('paused');
+}
+
+function resumeEncodePlayback() {
+  state.encodePaused = false;
+  setPlayButton('playing');
+  wakeEncodeLoop();
 }
 
 function stopEncodePlayback() {
   stopHaptics();
   state.encodeRunId++;
   state.isPlayingEncode = false;
+  state.encodePaused = false;
+  wakeEncodeLoop();
   AudioEngine.stopTone();
-  btnPlayEncode.classList.remove('stop-mode');
-  playEncodeLabel.textContent = 'Play';
+  setPlayButton('idle');
+  tapeActiveIdx = -1;
   state.inspectLabel = '';
   renderActiveMorsePills();
   clearTreeHighlights();
@@ -723,13 +790,12 @@ async function startEncodePlayback() {
   state.isPlayingEncode = true;
   const runId = ++state.encodeRunId;
 
-  btnPlayEncode.classList.add('stop-mode');
-  playEncodeLabel.textContent = 'Stop';
+  setPlayButton('playing');
   state.decodedText = '';
   renderReadout();
 
   for (let idx = 0; idx < raw.length; idx++) {
-    if (state.encodeRunId !== runId) return;
+    if (!(await waitIfPaused(runId))) return;
     const ch = raw[idx];
     renderEncodeChars(raw, idx);
 
@@ -749,7 +815,7 @@ async function startEncodePlayback() {
 
     let prefix = '';
     for (let s = 0; s < node.code.length; s++) {
-      if (state.encodeRunId !== runId) return;
+      if (!(await waitIfPaused(runId))) return;
       const sym = node.code[s];
       prefix += sym;
       const { playDot, playDash, playIntraGap } = getTimings();
@@ -781,24 +847,28 @@ async function startEncodePlayback() {
     renderEncodeChars(raw, raw.length);
     state.isPlayingEncode = false;
     setAgentState('DONE');
-    btnPlayEncode.classList.remove('stop-mode');
-    playEncodeLabel.textContent = 'Play';
+    setPlayButton('idle');
     state.inspectLabel = '';
     renderActiveMorsePills();
   }
 }
 
-btnPlayEncode.addEventListener('click', () => {
-  if (state.isPlayingEncode) {
-    stopEncodePlayback();
-  } else {
-    startEncodePlayback();
-  }
+// Tap: play, pause or resume. Hold: stop and go back to the start.
+function togglePlayEncode() {
+  if (!state.isPlayingEncode) startEncodePlayback();
+  else if (state.encodePaused) resumeEncodePlayback();
+  else pauseEncodePlayback();
+}
+bindTapHold(btnPlayEncode, togglePlayEncode, () => {
+  if (!state.isPlayingEncode) return false;
+  stopEncodePlayback();
 });
 
 // Only letters and single spaces are kept; anything else is dropped with a
 // short note in the counter, so the field never silently ignores a key.
 encodeInput.addEventListener('input', () => {
+  // Changing the message ends a run, so the tape never shows an old message.
+  if (state.isPlayingEncode) stopEncodePlayback();
   const v = encodeInput.value;
   const cleaned = v.replace(/[^a-zA-Z0-9 .,?/<>]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '');
   if (cleaned !== v) {
@@ -844,8 +914,7 @@ bindTapHold(
 encodeInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    if (state.isPlayingEncode) stopEncodePlayback();
-    else startEncodePlayback();
+    togglePlayEncode();
   }
 });
 
@@ -1037,6 +1106,7 @@ function renderQuizWord(tone = '') {
     cell.className = `qw-cell ${done ? 'done' : k === state.quizWordIdx ? 'current' : 'next'}`;
     if (tone === 'miss' && k === state.quizWordIdx) cell.classList.add('miss');
     cell.textContent = ear && !done ? '?' : ch;
+    if (cell.textContent === '0') cell.classList.add('zero');
     elQuizWord.appendChild(cell);
   });
   elQuizWord.setAttribute(
@@ -1111,6 +1181,7 @@ function updateQuizUI(promptMsg, tone = '', reveal = false) {
   const node = NODE_BY_ID[state.quizTarget];
   const ear = state.quizEar;
   elQuizTarget.textContent = ear && !reveal ? '?' : state.quizTarget;
+  elQuizTarget.classList.toggle('zero', elQuizTarget.textContent === '0');
   elQuizTarget.classList.toggle('is-ear', ear && !reveal);
   elQuizTarget.setAttribute('aria-label', ear && !reveal ? 'Hear the letter again' : `Hear ${state.quizTarget}`);
   elQuizPrompt.textContent = promptMsg;
@@ -1583,8 +1654,105 @@ document.getElementById('btnAddSpace').addEventListener('click', () => {
   }
 });
 
-document.getElementById('agentFaceBox').addEventListener('click', () => {
+// The agent face blinks when tapped and opens the stats sheet: three
+// readouts, every letter's level, and what to practise next.
+const btnAgentFace = document.getElementById('agentFaceBox');
+const statsSheet = document.getElementById('statsSheet');
+const statsLetterGrid = document.getElementById('statsLetterGrid');
+const statsNext = document.getElementById('statsNext');
+const btnStatsQuiz = document.getElementById('btnStatsQuiz');
+const btnStatsQuizLabel = document.getElementById('btnStatsQuizLabel');
+
+const LEVEL_NAMES = { new: 'new', shaky: 'shaky', ok: 'getting there', solid: 'solid' };
+// How well a letter is known, from its quiz record.
+function letterLevel(r) {
+  if (!r || !r.seen) return 'new';
+  const acc = (r.seen - r.miss) / r.seen;
+  if (r.seen >= 3 && acc >= 0.9) return 'solid';
+  return acc >= 0.7 ? 'ok' : 'shaky';
+}
+
+// The grid is built once; each open only updates the levels.
+for (const id of LETTER_IDS) {
+  const cell = document.createElement('button');
+  cell.type = 'button';
+  cell.className = 'stats-letter';
+  cell.dataset.letter = id;
+  cell.textContent = id;
+  cell.addEventListener('click', () => inspectNode(NODE_BY_ID[id]));
+  statsLetterGrid.appendChild(cell);
+}
+
+function renderStats() {
+  const records = Object.values(quizStats);
+  const seen = records.reduce((n, r) => n + r.seen, 0);
+  const missed = records.reduce((n, r) => n + r.miss, 0);
+  const met = LETTER_IDS.filter((id) => quizStats[id]?.seen).length;
+  const empty = seen === 0;
+  statsSheet.classList.toggle('is-empty', empty);
+
+  document.getElementById('statBest').textContent = empty && !state.quizBest ? '–' : String(state.quizBest);
+  document.getElementById('statLetters').innerHTML = empty ? '–' : `${met}<small>/26</small>`;
+  document.getElementById('statAccuracy').innerHTML = empty
+    ? '–'
+    : `${Math.round(((seen - missed) / seen) * 100)}<small>%</small>`;
+
+  for (const cell of statsLetterGrid.children) {
+    const id = cell.dataset.letter;
+    const r = quizStats[id];
+    const level = letterLevel(r);
+    cell.dataset.level = level;
+    const tries = r?.seen ? `, ${r.seen - r.miss} of ${r.seen} right` : '';
+    cell.setAttribute('aria-label', `${id}: ${LEVEL_NAMES[level]}${tries}. Hear it.`);
+    cell.title = `${id} · ${LEVEL_NAMES[level]}${tries}`;
+  }
+
+  // The shakiest letters met so far, worst first.
+  const weak = LETTER_IDS.filter((id) => ['shaky', 'ok'].includes(letterLevel(quizStats[id])))
+    .map((id) => ({ id, acc: (quizStats[id].seen - quizStats[id].miss) / quizStats[id].seen }))
+    .sort((x, y) => x.acc - y.acc)
+    .slice(0, 4);
+  statsNext.innerHTML = '';
+  if (empty) {
+    statsNext.textContent = 'no practice yet. key letters in the quiz to fill this in';
+    btnStatsQuizLabel.textContent = 'Start quiz';
+  } else if (weak.length) {
+    statsNext.append('practise next');
+    for (const w of weak) {
+      const b = document.createElement('b');
+      b.textContent = w.id;
+      statsNext.append(b);
+    }
+    btnStatsQuizLabel.textContent = 'Practise';
+  } else {
+    statsNext.textContent = met === 26 ? 'every letter is solid' : 'all solid so far. meet some new letters';
+    btnStatsQuizLabel.textContent = 'Practise';
+  }
+}
+
+// To the quiz, which already leans on the letters you miss.
+btnStatsQuiz.addEventListener('click', () => {
+  setStatsOpen(false);
+  if (state.mode !== 'quiz') document.querySelector('.mode-btn[data-mode="quiz"]').click();
+});
+
+function setStatsOpen(open) {
+  statsSheet.hidden = !open;
+  btnAgentFace.setAttribute('aria-expanded', String(open));
+  if (open) renderStats();
+}
+btnAgentFace.addEventListener('click', () => {
   triggerAgentBlink();
+  setStatsOpen(statsSheet.hidden);
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!statsSheet.hidden && !statsSheet.contains(e.target) && !btnAgentFace.contains(e.target)) setStatsOpen(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !statsSheet.hidden) {
+    setStatsOpen(false);
+    btnAgentFace.focus();
+  }
 });
 
 /* =======================================================================

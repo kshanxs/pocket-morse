@@ -29,7 +29,10 @@ a gauge on the KEY shows when a hold turns from a dot into a dash.
 
 Type a message of any length (letters, digits and `. , ? /`) and press
 Play. It is sent as Morse with sound, the board lights each character's path, and
-a tape below shows every character with its dots and dashes. Presets cover the
+a tape below shows every character with its dots and dashes. Tap Play again to
+pause and resume; hold it to stop. The letter being sent stays in the middle of
+the tape, a little larger; scroll the tape to look back or ahead, and it comes
+back to the playing letter on its own. Presets cover the
 classics, from SOS, CQ and 73 to the prosigns AR, KN, BT and SK; the **?** key
 explains what each one means. The copy key puts the Morse on your clipboard.
 
@@ -64,6 +67,8 @@ them. Type one as `<SK>`.
 - **A status face** in the readout reacts as you go: it watches while you key,
   pops into ^ ^ eyes with confetti when you get it right, shows amber X X eyes
   when a pattern is not a letter, and types out your message while you write it.
+  Tap it for your stats: best streak, letters met, accuracy, every letter's level
+  from new to solid, and the letters to practise next.
 - **Light and dark themes**, and colour-blind safe LED colours (blue and amber
   instead of green and orange), in the settings sheet.
 - Works with a keyboard, a mouse or touch, and holds still when your system asks
