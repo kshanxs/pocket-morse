@@ -69,8 +69,6 @@
   --pcb-root: rgba(255, 255, 255, 0.6);
   --pcb-title: #8c8c86;
   --pcb-legend: #85857f;
-  --pcb-screw: rgba(255, 255, 255, 0.16);
-  --pcb-slot: #000000;
 
   /* Screen controls (small caps that sit inside a screen) */
   --scap: #1b1b1a;
@@ -334,9 +332,8 @@ button {
   color: var(--body-text);
 }
 
-/* Sans, not mono: the mono zero has a dot in it and reads badly here */
 .strip-model {
-  font: 600 10px/1 var(--font-sans);
+  font: 600 10px/1 var(--font-mono);
   letter-spacing: 0.04em;
   text-transform: lowercase;
   color: var(--body-text-3);
@@ -432,7 +429,7 @@ html[data-theme='dark'] .strip-btn .i-moon {
   border-radius: var(--r-well);
   padding: 10px 10px 10px 10px;
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-columns: 56px minmax(0, 1fr);
   grid-template-rows: auto auto;
   column-gap: 12px;
   row-gap: 8px;
@@ -473,16 +470,6 @@ html[data-theme='dark'] .strip-btn .i-moon {
 
 .tape-wrap {
   min-width: 0;
-}
-
-/* A zero in the dot-matrix font reads badly, so it is set in the sans font
-   wherever the dot-matrix font shows: readout, tape, quiz letter and word */
-.readout-text .zero,
-.tape-cell b.zero,
-.quiz-letter-badge.zero,
-.qw-cell.zero {
-  font-family: var(--font-sans);
-  font-weight: 700;
 }
 
 .readout-text {
@@ -578,29 +565,6 @@ html[data-theme='dark'] .strip-btn .i-moon {
   100% {
     opacity: 0.1;
   }
-}
-
-.window-actions {
-  display: flex;
-  gap: 4px;
-  align-self: center;
-}
-
-/* Backspace is held to clear: no long-press callout or menu on touch */
-#btnBackspace {
-  -webkit-touch-callout: none;
-  touch-action: manipulation;
-}
-
-/* Small keys inside the screen bezel */
-.window .cap-sm {
-  background: var(--scap);
-  color: var(--scap-text);
-  box-shadow: inset 0 0 0 1px var(--scap-line), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.window .cap-sm:active {
-  box-shadow: inset 0 0 0 1px var(--scap-line);
 }
 
 .meter-row {
@@ -1947,10 +1911,143 @@ html[data-theme='dark'] .quiz-seg {
    LED BOARD SCREEN
    ========================================================================= */
 .display {
+  position: relative;
   background: var(--well);
   border-radius: var(--r-well);
   padding: 6px;
   box-shadow: var(--well-shadow), 0 0 0 1px var(--body-line), 0 1px 0 var(--body-hi);
+}
+
+/* Keys in the board's four corners. Phones: orange circles. Wider screens:
+   labelled rectangles, which the room there allows. Top: digits and zoom
+   (toggles); bottom: space and delete (actions). */
+.board-key {
+  --size: 38px;
+  --inset: 8px;
+  position: absolute;
+  bottom: var(--inset);
+  z-index: 1;
+  width: var(--size);
+  height: var(--size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--orange);
+  color: var(--on-orange);
+  font: 700 11px/1 var(--font-mono);
+  cursor: pointer;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 0 #b23a0b,
+    0 0 0 3px rgba(0, 0, 0, 0.55);
+  transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+
+.board-key-top {
+  top: var(--inset);
+  bottom: auto;
+}
+
+.board-key-left {
+  left: var(--inset);
+}
+
+.board-key-right {
+  right: var(--inset);
+}
+
+.board-key:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 0 0 #b23a0b, 0 0 0 3px rgba(0, 0, 0, 0.55);
+}
+
+.board-key:focus-visible {
+  outline: 2px solid var(--well-text);
+  outline-offset: 2px;
+}
+
+.board-key svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.board-key-glyph {
+  letter-spacing: -0.02em;
+}
+
+.board-key-label {
+  display: none;
+  text-transform: lowercase;
+}
+
+/* Toggles: off is a dark key with an orange ring, on is solid orange */
+.board-toggle[aria-pressed='false'] {
+  background: var(--scap);
+  color: var(--orange);
+  box-shadow:
+    inset 0 0 0 1.5px var(--orange),
+    0 2px 0 #000,
+    0 0 0 3px rgba(0, 0, 0, 0.55);
+}
+
+/* Digits shown by themselves (not pinned): the ring key's text lights up */
+.board-toggle[aria-pressed='false'][data-auto='true'] {
+  color: var(--well-text);
+}
+
+#btnBoardZoom .i-follow,
+#btnBoardZoom[data-zoom='follow'] .i-zoom {
+  display: none;
+}
+
+#btnBoardZoom[data-zoom='follow'] .i-follow {
+  display: block;
+}
+
+/* Wider screens: labelled rectangles */
+@media (min-width: 561px) {
+  .board-key {
+    --inset: 10px;
+    width: auto;
+    height: 34px;
+    padding: 0 12px 0 10px;
+    border-radius: 8px;
+  }
+  .board-key svg {
+    width: 16px;
+    height: 16px;
+  }
+  .board-key-label {
+    display: inline;
+  }
+}
+
+/* Zoomed in: cut the board at its window */
+.pcb-svg.is-zoomed {
+  overflow: hidden;
+}
+
+/* Free zoom: the board takes drags and pinches instead of the page */
+.pcb-svg.is-zoomable {
+  touch-action: none;
+  cursor: grab;
+}
+
+.pcb-svg.is-zoomable:active {
+  cursor: grabbing;
 }
 
 .pcb-svg {
@@ -1958,6 +2055,26 @@ html[data-theme='dark'] .quiz-seg {
   height: auto;
   display: block;
   overflow: visible;
+}
+
+/* Letters board <-> full board: a short fade so the change reads as one move */
+.pcb-svg.is-swapping {
+  animation: boardSwap 220ms var(--ease);
+}
+
+@keyframes boardSwap {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pcb-svg.is-swapping {
+    animation: none;
+  }
 }
 
 .pcb-svg.is-pointing {
@@ -2097,23 +2214,6 @@ html[data-theme='dark'] .quiz-seg {
 .node-hit:focus-visible circle {
   stroke: var(--orange);
   stroke-width: 2;
-}
-
-.pcb-screw {
-  stroke: var(--pcb-screw);
-  fill: none;
-}
-
-.pcb-lanyard rect {
-  fill: var(--pcb-slot);
-  stroke: var(--pcb-screw);
-  stroke-width: 1.4;
-}
-
-.pcb-lanyard rect:last-of-type {
-  fill: none;
-  stroke: var(--pcb-trace);
-  stroke-width: 1;
 }
 
 .pcb-title {
@@ -2573,7 +2673,7 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   border-left: 1px solid var(--well-line);
 }
 
-/* Sans, not the dot-matrix font: its zero reads badly (see .zero) */
+/* Sans readouts: big numbers stay crisp at this size */
 .stats-readout dd {
   margin: 0;
   font: 700 24px/1 var(--font-sans);
@@ -2952,9 +3052,14 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
   .switch:hover {
     background-color: var(--cap-hover);
   }
-  .window .cap-sm:hover,
   .encode-screen .cap-sm:hover,
   .encode-field > .cap-sm:hover {
+    background-color: var(--scap-hover);
+  }
+  .board-key:hover {
+    background-color: var(--orange-hover);
+  }
+  .board-toggle[aria-pressed='false']:hover {
     background-color: var(--scap-hover);
   }
   .paddle-btn:hover {
@@ -2998,7 +3103,7 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
 
   .window {
     padding: 8px;
-    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-columns: 48px minmax(0, 1fr);
     column-gap: 8px;
   }
 
@@ -3237,10 +3342,6 @@ html[data-palette='contrast'] .thumb-switch.is-down.phase-dash .thumb-switch-fil
     row-gap: 4px;
   }
 
-  .window .cap-sm {
-    width: 34px;
-    height: 34px;
-  }
 
   .meter-row {
     min-height: 16px;

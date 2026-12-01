@@ -56,34 +56,27 @@ function makeNodeShape(node, attrs = {}) {
   return el('rect', { x: -12.5, y: -6, width: 25, height: 12, rx: 6, ...attrs });
 }
 
+// The full phone board's width, in board units (layout.js 'portrait')
+const PORTRAIT_W = 430;
+
 const MONO = { 'font-family': 'JetBrains Mono, monospace', 'font-weight': 700 };
 
 function buildDecor(layer, L) {
-  const { width: W, height: H, root } = L;
+  const { width: W, root } = L;
   const portrait = L.mode === 'portrait';
 
-  // Corner screws (top-right corner holds the lanyard slot)
-  const screws = el('g', { class: 'pcb-screw', 'stroke-width': 1 });
-  for (const [x, y] of [[18, 18], [18, H - 18], [W - 18, H - 18]]) {
-    screws.appendChild(el('circle', { cx: x, cy: y, r: 5 }));
-    screws.appendChild(el('path', { d: `M${x - 2.5} ${y} H${x + 2.5} M${x} ${y - 2.5} V${y + 2.5}` }));
-  }
-  layer.appendChild(screws);
-
-  const lanyard = el('g', { class: 'pcb-lanyard' });
-  lanyard.appendChild(el('rect', { x: W - 48, y: 12, width: 32, height: 13, rx: 6.5 }));
-  lanyard.appendChild(el('rect', { x: W - 46, y: 14, width: 28, height: 9, rx: 4.5 }));
-  layer.appendChild(lanyard);
-
-  // Header silkscreen
-  const title = { class: 'pcb-title', 'font-size': 16, 'letter-spacing': '0.26em', ...MONO };
+  // The four corners hold keys (digits, zoom, space, delete), so no screws
+  // or lanyard slot. Wide boards: title in the top middle, legend in the
+  // bottom middle. Phone boards: title up the middle of the left edge,
+  // clear of the tree, and legend down the right edge. Both boards have the same shape, so the phone text is drawn
+  // in full-board units and scaled: it keeps its spot and size on screen
+  // whether or not the digits are on the board.
+  const title = { class: 'pcb-title', 'font-size': 16, 'letter-spacing': '0.26em', 'text-anchor': 'middle', ...MONO };
+  const side = portrait ? el('g', { transform: `scale(${W / PORTRAIT_W})` }) : null;
   if (portrait) {
-    // Top-right is empty on the tall board, so the title sits there
-    layer.appendChild(el('text', { ...title, x: W - 24, y: 58, 'text-anchor': 'end' }, 'MORSE CODE'));
-  } else {
-    layer.appendChild(el('text', { ...title, x: root.x - 48, y: 34, 'text-anchor': 'end' }, 'MORSE'));
-    layer.appendChild(el('text', { ...title, x: root.x + 48, y: 34, 'text-anchor': 'start' }, 'CODE'));
-  }
+    side.appendChild(el('text', { ...title, x: 0, y: 6, transform: `translate(16 351.5) rotate(-90)` }, 'MORSE CODE'));
+    layer.appendChild(side);
+  } else layer.appendChild(el('text', { ...title, x: W / 2, y: 34 }, 'MORSE CODE'));
 
   // Branch direction marks beside the root
   const [dashAt, dotAt] = portrait
@@ -92,21 +85,25 @@ function buildDecor(layer, L) {
   layer.appendChild(el('text', { class: 'chev-dash', x: dashAt[0], y: dashAt[1], 'text-anchor': 'middle', 'font-size': 11, ...MONO }, '—'));
   layer.appendChild(el('text', { class: 'chev-dot', x: dotAt[0], y: dotAt[1], 'text-anchor': 'middle', 'font-size': 13, ...MONO }, '·'));
 
-  // Legend: bottom corners on the wide board; on the tall board it sits
-  // under the title in the empty top-right corner, which keeps the board short.
   const legend = el('g', { 'font-size': 10, 'letter-spacing': '0.08em', ...MONO, 'font-weight': 600 });
   if (portrait) {
-    legend.appendChild(el('text', { class: 'legend-text', x: W - 46, y: 88, 'text-anchor': 'end' }, 'DASH (—) UP'));
-    legend.appendChild(el('rect', { class: 'legend-dash', x: W - 40, y: 81, width: 16, height: 7, rx: 3.5 }));
-    legend.appendChild(el('text', { class: 'legend-text', x: W - 46, y: 108, 'text-anchor': 'end' }, 'DOT (·) DOWN'));
-    legend.appendChild(el('circle', { class: 'legend-dot', cx: W - 32, cy: 104.5, r: 4.5 }));
+    // Reads top to bottom, in the gap between the digit column's 6 and 2
+    legend.setAttribute('transform', `translate(${PORTRAIT_W - 16} 432) rotate(90)`);
+    legend.setAttribute('font-size', 13);
+    legend.appendChild(el('rect', { class: 'legend-dash', x: -54, y: -4, width: 18, height: 8, rx: 4 }));
+    legend.appendChild(el('text', { class: 'legend-text', x: -30, y: 4.5 }, 'UP'));
+    legend.appendChild(el('circle', { class: 'legend-dot', cx: 12, cy: 0, r: 5 }));
+    legend.appendChild(el('text', { class: 'legend-text', x: 23, y: 4.5 }, 'DOWN'));
+    side.appendChild(legend);
   } else {
-    legend.appendChild(el('rect', { class: 'legend-dash', x: 34, y: 346, width: 16, height: 7, rx: 3.5 }));
-    legend.appendChild(el('text', { class: 'legend-text', x: 58, y: 353 }, 'DASH (—) LEFT'));
-    legend.appendChild(el('circle', { class: 'legend-dot', cx: W - 34, cy: 349.5, r: 4.5 }));
-    legend.appendChild(el('text', { class: 'legend-text', x: W - 46, y: 353, 'text-anchor': 'end' }, 'DOT (·) RIGHT'));
+    const y = L.height - 16;
+    const x0 = W / 2 - 66;
+    legend.appendChild(el('rect', { class: 'legend-dash', x: x0, y: y - 7, width: 16, height: 7, rx: 3.5 }));
+    legend.appendChild(el('text', { class: 'legend-text', x: x0 + 22, y }, 'LEFT'));
+    legend.appendChild(el('circle', { class: 'legend-dot', cx: x0 + 76, cy: y - 3.5, r: 4.5 }));
+    legend.appendChild(el('text', { class: 'legend-text', x: x0 + 86, y }, 'RIGHT'));
   }
-  layer.appendChild(legend);
+  if (!portrait) layer.appendChild(legend);
 }
 
 export function getLayout() {

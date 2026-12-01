@@ -41,9 +41,9 @@ const crosses = (a, b) => {
   return d(p3, p4, p1) * d(p3, p4, p2) < 0 && d(p1, p2, p3) * d(p1, p2, p4) < 0;
 };
 
-for (const mode of ['landscape', 'portrait']) {
-  describe(`${mode} board`, () => {
-    const L = computeLayout(mode);
+for (const [mode, digits] of [['landscape', true], ['portrait', true], ['landscape', false], ['portrait', false]]) {
+  describe(`${mode} board${digits ? '' : ', letters only'}`, () => {
+    const L = computeLayout(mode, { digits });
 
     it('places every letter inside the board', () => {
       for (const n of L.nodes) {
@@ -72,3 +72,31 @@ for (const mode of ['landscape', 'portrait']) {
     });
   });
 }
+
+describe('letters board', () => {
+  for (const mode of ['landscape', 'portrait']) {
+    const full = computeLayout(mode);
+    const letters = computeLayout(mode, { digits: false });
+
+    it(`${mode}: has all 26 letters and nothing else`, () => {
+      expect(letters.nodes.map((n) => n.kind).every((k) => k === 'letter')).toBe(true);
+      expect(letters.nodes.length).toBe(26);
+    });
+
+    it(`${mode}: keeps the full board's proportions, so the board does not resize`, () => {
+      expect(letters.width / letters.height).toBeCloseTo(full.width / full.height, 2);
+    });
+
+    it(`${mode}: draws larger in the same space`, () => {
+      expect(full.width / letters.width).toBeGreaterThan(1.1);
+    });
+
+    it(`${mode}: keeps every letter where the full board has it, relative to the root`, () => {
+      for (const n of letters.nodes) {
+        const f = full.byId[n.id];
+        expect(n.x - letters.root.x).toBeCloseTo(f.x - full.root.x, 6);
+        expect(n.y - letters.root.y).toBeCloseTo(f.y - full.root.y, 6);
+      }
+    });
+  }
+});

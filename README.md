@@ -83,6 +83,7 @@ them. Type one as `<SK>`.
 | `F` or `←`, the dash pad | A dash |
 | `Backspace` | Delete the last symbol or letter |
 | Tap a letter on the board | Hear it and see its path |
+| Board corner keys | Top left `0–9`: keep the digits on the board. Top right zoom: tap to unlock the board (drag, pinch or scroll to zoom), hold to follow. Bottom left: space. Bottom right: delete (hold to clear) |
 | Speed wheel | Drag sideways, scroll, or arrow keys when selected |
 
 `Space` always keys, even when another button has focus; `Enter` still presses a
@@ -102,6 +103,21 @@ one sits.
 The punctuation and prosigns are understood everywhere you key and in Encode,
 but are not drawn: their six-symbol paths would crowd the board, so the board
 lights them as far as it goes.
+
+### Letters first, digits when needed
+
+The board shows the 26 letters by default, drawn larger. The digits fold in by
+themselves when something needs them (the 0 to 9 quiz set, a digit in an Encode
+message, or keying past every letter), or stay on when you press `0–9`. The
+board keeps one size either way, so nothing below it moves.
+
+### Zoom and follow
+
+Tap the zoom key to unlock the board: drag to move, pinch or scroll to zoom,
+and a plain tap still plays a letter. Tap it again to lock the whole board back
+in view. Hold it to follow: the board frames the letter you are keying, the
+letter Encode is playing, or (with the hint on) the quiz target, and eases back
+out when things go quiet.
 
 Where no further character branches off (such as 5, 0 or Q), the readout shows
 `final`: one more symbol cannot make a character.

@@ -6,6 +6,7 @@
 import {
   COLORS,
   NODE_BY_ID,
+  NODE_BY_CODE,
   KEY_NODES,
   CHAR_BY_ID,
   charFor,
@@ -24,9 +25,11 @@ import {
   clearPreview,
   highlightPathForCode,
   popNodeSpring,
+  setPathListener,
   shimmerCommitPath,
   showBranchPreview
 } from './tree-hl.js';
+import { follow, getZoomMode, initZoom, rest, setRestProvider, setZoomMode, stepZoom, zoomBoardBuilt } from './zoom.js';
 import { agent, setAgentState, triggerAgentBlink, renderAgent } from './agent.js';
 import { spawnBurst } from './fx.js';
 import { addSymbol, finishRun } from './decoder.js';
@@ -151,11 +154,8 @@ function escapeHtml(str) {
 }
 
 // Prosigns are kept in text as <SK> and shown with a bar over the letters.
-// A zero is set in the sans font: the dot-matrix zero reads badly.
 function textHtml(text) {
-  return escapeHtml(text)
-    .replace(/0/g, '<span class="zero">0</span>')
-    .replace(/&lt;([A-Z]{2})&gt;/g, '<span class="prosign">$1</span>');
+  return escapeHtml(text).replace(/&lt;([A-Z]{2})&gt;/g, '<span class="prosign">$1</span>');
 }
 
 function renderReadout() {
@@ -259,6 +259,7 @@ function inputSymbol(sym, startedAt = performance.now(), endedAt = startedAt) {
   state.lastInputAt = endedAt;
   state.letterGapActive = true;
 
+  noteKeyedCode(state.currentCode);
   highlightPathForCode(state.currentCode, true);
   showBranchPreview(state.currentCode);
   elGapFill.classList.toggle('leaf', isLeaf(state.currentCode));
@@ -671,7 +672,6 @@ function makeTapeCell(ch) {
   const info = CHAR_BY_ID[ch];
   letter.textContent = info.label;
   if (info.kind === 'prosign') letter.className = 'prosign';
-  if (ch === '0') letter.classList.add('zero');
   const syms = document.createElement('span');
   syms.className = 'tape-syms';
   appendSymbolChips(syms, info.code);
@@ -878,6 +878,7 @@ encodeInput.addEventListener('input', () => {
     flashEncodeNote(/[^a-zA-Z0-9 .,?/<>]/.test(v) ? 'letters, digits and . , ? / only' : '');
   }
   updateEncodeCount();
+  syncBoardDigits();
   if (!state.isPlayingEncode) {
     renderEncodeChars(encodeInput.value, -1);
     setAgentState('TYPING', { text: encodeInput.value });
@@ -949,6 +950,7 @@ document.querySelectorAll('[data-preset]').forEach((chip) => {
   chip.addEventListener('click', () => {
     encodeInput.value = chip.dataset.preset;
     updateEncodeCount();
+    syncBoardDigits();
     // Say what it means; hover titles do not exist on touch screens.
     const meaning = chip.dataset.meaning;
     if (meaning) flashEncodeNote(chip.classList.contains('prosign') ? `prosign · ${meaning}` : meaning, 'ok');
@@ -1106,7 +1108,6 @@ function renderQuizWord(tone = '') {
     cell.className = `qw-cell ${done ? 'done' : k === state.quizWordIdx ? 'current' : 'next'}`;
     if (tone === 'miss' && k === state.quizWordIdx) cell.classList.add('miss');
     cell.textContent = ear && !done ? '?' : ch;
-    if (cell.textContent === '0') cell.classList.add('zero');
     elQuizWord.appendChild(cell);
   });
   elQuizWord.setAttribute(
@@ -1135,6 +1136,7 @@ function setQuizLevel(level, pick = true) {
 }
 
 function pickNextQuizLetter() {
+  syncBoardDigits();
   if (state.quizUnit === 'words') {
     pickNextQuizWord();
     return;
@@ -1181,7 +1183,6 @@ function updateQuizUI(promptMsg, tone = '', reveal = false) {
   const node = NODE_BY_ID[state.quizTarget];
   const ear = state.quizEar;
   elQuizTarget.textContent = ear && !reveal ? '?' : state.quizTarget;
-  elQuizTarget.classList.toggle('zero', elQuizTarget.textContent === '0');
   elQuizTarget.classList.toggle('is-ear', ear && !reveal);
   elQuizTarget.setAttribute('aria-label', ear && !reveal ? 'Hear the letter again' : `Hear ${state.quizTarget}`);
   elQuizPrompt.textContent = promptMsg;
@@ -1196,6 +1197,7 @@ function updateQuizUI(promptMsg, tone = '', reveal = false) {
   elQuizBest.textContent = String(state.quizBest);
   // The board's target reticle only shows with the full hint
   setTarget(state.mode === 'quiz' && state.quizHintOn && !state.quizEar ? state.quizTarget : null);
+  if (isIdle()) rest(250);
   elQuizAcc.textContent =
     state.quizTotal === 0 ? '–' : `${Math.round((state.quizCorrect / state.quizTotal) * 100)}%`;
 }
@@ -1301,10 +1303,16 @@ function setQuizEar(on, announce = true) {
   updateQuizUI(quizPromptText());
   if (state.quizEar) playQuizTarget();
 }
-btnQuizEar.addEventListener('click', () => setQuizEar(!state.quizEar));
+btnQuizEar.addEventListener('click', () => {
+  dropPendingKeying({ wipe: true });
+  setQuizEar(!state.quizEar);
+});
 
 // Drop the dots and dashes keyed so far, before a new target replaces them.
-function dropPendingKeying() {
+// A change of setup (letters or words, set, level, by ear) also wipes the
+// readout, so it only shows what is keyed for the new one.
+function dropPendingKeying({ wipe = false } = {}) {
+  if (wipe) state.decodedText = '';
   state.currentCode = '';
   state.codeGaps = [];
   resetGap();
@@ -1320,20 +1328,21 @@ btnSkipQuiz.addEventListener('click', () => {
 
 unitBtns.forEach((b) =>
   b.addEventListener('click', () => {
-    dropPendingKeying();
-    if (b.dataset.unit !== state.quizUnit) setQuizUnit(b.dataset.unit);
+    if (b.dataset.unit === state.quizUnit) return;
+    dropPendingKeying({ wipe: true });
+    setQuizUnit(b.dataset.unit);
   })
 );
 quizLevels.querySelectorAll('.level-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    dropPendingKeying();
+    dropPendingKeying({ wipe: true });
     setQuizLevel(chip.dataset.level);
   });
 });
 
 quizFilter.querySelectorAll('.filter-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    dropPendingKeying();
+    dropPendingKeying({ wipe: true });
     state.quizFilter = chip.dataset.filter || '';
     quizFilter.querySelectorAll('.filter-chip').forEach((c) => {
       c.setAttribute('aria-pressed', String(c === chip));
@@ -1378,6 +1387,8 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
       panel.inert = mode !== m;
     }
 
+    boardKeyedDigits = false;
+    syncBoardDigits();
     if (mode !== 'quiz') setTarget(null);
     if (mode !== 'encode') setGlossaryOpen(false);
     if (mode === 'encode') {
@@ -1839,6 +1850,7 @@ function animate(now) {
   }
 
   renderAgent(dt);
+  stepZoom(dt);
 
   requestAnimationFrame(animate);
 }
@@ -1861,15 +1873,128 @@ function fitBoard() {
   const rest = deviceBottom - svgHeight;
   const padBottom = parseFloat(getComputedStyle(document.body).paddingBottom) || 12;
   const available = window.innerHeight - padBottom - rest;
-  const minHeight = Math.min(svgHeight, (L.height * MIN_LABEL_PX) / L.labelSize);
+  // The floor comes from the full board, so the card keeps one size whether
+  // or not the digits are on it (both boards have the same shape).
+  const full = computeLayout(L.mode, { digits: true });
+  const minHeight = Math.min(svgHeight, (full.height * MIN_LABEL_PX) / full.labelSize);
   svg.style.maxHeight = `${Math.round(Math.max(available, minHeight))}px`;
 }
 window.addEventListener('resize', fitBoard);
 if (document.fonts) document.fonts.ready.then(fitBoard);
 
+// Letters board or full board. The digits come in when something needs them:
+// the 0-9 quiz set, a message with a digit, or keying past every letter.
+let boardDigits = false;
+let boardKeyedDigits = false; // the keyer went past the letters
+
+// Codes that still lead to a letter (every prefix of every letter's code).
+const LETTER_PREFIXES = new Set(['']);
+for (const n of KEY_NODES) {
+  if (n.kind !== 'letter') continue;
+  for (let k = 1; k <= n.code.length; k++) LETTER_PREFIXES.add(n.code.slice(0, k));
+}
+
+// The 0-9 key pins the digits on; unpinned, they come and go by themselves.
+const btnBoardDigits = document.getElementById('btnBoardDigits');
+let digitsPinned = storeGet('morse-digits') === '1';
+
+function boardWantsDigits() {
+  if (digitsPinned || boardKeyedDigits) return true;
+  if (state.mode === 'quiz') return state.quizUnit === 'letters' && quizPool().some((id) => /\d/.test(id));
+  if (state.mode === 'encode') return /\d/.test(encodeInput.value);
+  return false;
+}
+
+function syncBoardDigits() {
+  const want = boardWantsDigits();
+  btnBoardDigits.setAttribute('aria-pressed', String(digitsPinned));
+  btnBoardDigits.dataset.auto = String(want && !digitsPinned);
+  if (want === boardDigits) return;
+  boardDigits = want;
+  rebuildBoard();
+  // A short fade, so the change of board reads as one move
+  pcbSvgEl.classList.remove('is-swapping');
+  void pcbSvgEl.getBoundingClientRect();
+  pcbSvgEl.classList.add('is-swapping');
+}
+
+// Keying: digits come in as soon as the code leaves the letters, and go when
+// the next letter starts, so a keyed digit stays lit until then.
+function noteKeyedCode(code) {
+  if (code && !LETTER_PREFIXES.has(code)) {
+    boardKeyedDigits = true;
+    syncBoardDigits();
+  } else if (code && boardKeyedDigits) {
+    boardKeyedDigits = false;
+    syncBoardDigits();
+  }
+}
+
+btnBoardDigits.addEventListener('click', () => {
+  digitsPinned = !digitsPinned;
+  storeSet('morse-digits', digitsPinned ? '1' : '0');
+  syncBoardDigits();
+});
+
+/* Zoom: tap the key to unlock (drag, pinch, scroll), tap again to lock and
+   see the whole board. Hold it to follow: the board frames what is being
+   keyed or played, and the quiz target between answers when the hint shows. */
+const btnBoardZoom = document.getElementById('btnBoardZoom');
+const boardZoomLabel = document.getElementById('boardZoomLabel');
+const ZOOM_LABELS = { locked: 'zoom', free: 'free', follow: 'follow' };
+const ZOOM_HELP = {
+  locked: 'Zoom the board: tap to zoom and pan, hold to follow',
+  free: 'Zoom on: drag to move, pinch or scroll to zoom. Tap to lock, hold to follow',
+  follow: 'Following what is lit. Tap to lock, hold for free zoom'
+};
+
+function applyZoomMode(next) {
+  setZoomMode(next);
+  btnBoardZoom.dataset.zoom = next;
+  btnBoardZoom.setAttribute('aria-pressed', String(next !== 'locked'));
+  btnBoardZoom.setAttribute('aria-label', ZOOM_HELP[next]);
+  boardZoomLabel.textContent = ZOOM_LABELS[next];
+  storeSet('morse-zoom', next);
+}
+
+bindTapHold(
+  btnBoardZoom,
+  () => applyZoomMode(getZoomMode() === 'locked' ? 'free' : 'locked'),
+  () => applyZoomMode(getZoomMode() === 'follow' ? 'free' : 'follow')
+);
+
+// Board points to frame for a code: the letter it reaches and what one more
+// dot or dash would. The lit path shows the way there; framing all of it
+// would span most of the board on deep letters. The zoom limit keeps the
+// neighbouring letters in view around a single point.
+function pointsForCode(code, withNext = true) {
+  const L = getLayout();
+  if (!L) return [];
+  const on = (c) => {
+    const n = NODE_BY_CODE[c];
+    return n && L.byId[n.id] ? L.byId[n.id] : null;
+  };
+  const points = [on(code)];
+  if (withNext) points.push(on(code + '.'), on(code + '-'));
+  return points.filter(Boolean);
+}
+
+setPathListener({
+  lit: (code) => follow(pointsForCode(code)),
+  cleared: () => follow(null)
+});
+
+// Nothing lit: the quiz rests on its target when the hint shows it anyway.
+setRestProvider(() => {
+  if (state.mode !== 'quiz' || !state.quizHintOn || state.quizEar) return null;
+  const node = NODE_BY_ID[state.quizTarget];
+  return node ? pointsForCode(node.code, false) : null;
+});
+
 function rebuildBoard() {
-  buildPcbSvg(computeLayout(phoneBoard.matches ? 'portrait' : 'landscape'), inspectNode);
+  buildPcbSvg(computeLayout(phoneBoard.matches ? 'portrait' : 'landscape', { digits: boardDigits }), inspectNode);
   fitBoard();
+  zoomBoardBuilt(getLayout());
   if (state.currentCode) {
     highlightPathForCode(state.currentCode, true);
     showBranchPreview(state.currentCode);
@@ -1916,7 +2041,11 @@ function init() {
 
   setAgentState('IDLE');
   initPcbInteractions(inspectNode);
+  initZoom(pcbSvgEl);
   rebuildBoard();
+  const savedZoom = storeGet('morse-zoom');
+  applyZoomMode(savedZoom === 'free' || savedZoom === 'follow' ? savedZoom : 'locked');
+  syncBoardDigits();
   phoneBoard.addEventListener('change', rebuildBoard);
   renderReadout();
   renderEncodeChars(encodeInput.value, -1);

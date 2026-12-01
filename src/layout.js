@@ -37,9 +37,20 @@ export const GRID = {
 
 // labelSize is in board units. Phones always draw the portrait board below
 // its natural size, so its letters start larger to stay readable on screen.
+//
+// The letters board leaves out the digits (and the blank junctions that only
+// lead to them), which takes two of the six levels and four of the fifteen
+// columns. Each letters board keeps its full board's proportions, so the board
+// on screen stays the same size when the digits come and go: the letters
+// just draw larger in it.
 const LAYOUTS = {
   landscape: { width: 780, height: 392, step: [50, 54], origin: [390, 80], transpose: false, labelSize: 13 },
-  portrait: { width: 404, height: 668, step: [62, 42], origin: [58, 334], transpose: true, labelSize: 16 }
+  // A top band holds the title and the two top corner keys
+  portrait: { width: 430, height: 703, step: [62, 42], origin: [84, 369], transpose: true, labelSize: 16 },
+  // Columns -5..6 and rows 0..4, centred across
+  'landscape-letters': { width: 672, height: 338, step: [50, 54], origin: [311, 80], transpose: false, labelSize: 13 },
+  // Rows -5..6 down the spine under the same top band; levels 0..4 across
+  'portrait-letters': { width: 376.79, height: 616, step: [62, 42], origin: [92.79, 293.75], transpose: true, labelSize: 16 }
 };
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -63,8 +74,10 @@ function labelPoint(node, dir) {
   return { x: node.x + ux * off, y: node.y + uy * off };
 }
 
-export function computeLayout(mode = 'landscape') {
-  const cfg = LAYOUTS[mode] || LAYOUTS.landscape;
+/** `digits: false` gives the letters board (no digits, no blank junctions). */
+export function computeLayout(mode = 'landscape', { digits = true } = {}) {
+  if (!LAYOUTS[mode]) mode = 'landscape';
+  const cfg = LAYOUTS[digits ? mode : `${mode}-letters`];
   const [sx, sy] = cfg.step;
   const [ox, oy] = cfg.origin;
   const place = (c, r) =>
@@ -72,7 +85,7 @@ export function computeLayout(mode = 'landscape') {
 
   const root = { ...ROOT_NODE, ...place(0, 0), rotate: cfg.transpose ? 90 : 0 };
   const byId = { ROOT: root };
-  const nodes = TREE_NODES.map((n) => {
+  const nodes = TREE_NODES.filter((n) => digits || n.kind === 'letter').map((n) => {
     const [c, r] = GRID[n.id];
     const node = { ...n, ...place(c, r), spine: r === 0 };
     byId[n.id] = node;
@@ -122,6 +135,7 @@ export function computeLayout(mode = 'landscape') {
 
   return {
     mode,
+    digits,
     width: cfg.width,
     height: cfg.height,
     labelSize: cfg.labelSize,

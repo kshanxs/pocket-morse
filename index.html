@@ -159,20 +159,6 @@
           <div class="readout-text" id="decodedReadout" aria-live="polite"></div>
         </div>
 
-        <div class="window-actions">
-          <button type="button" class="cap cap-sm" id="btnBackspace" aria-label="Delete last character, hold to clear all" title="Backspace (hold to clear)">
-            <svg viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M7.2 4.5H15v9H7.2L3.2 9z" />
-              <path d="M9.6 7.3l3.2 3.4M12.8 7.3l-3.2 3.4" />
-            </svg>
-          </button>
-          <button type="button" class="cap cap-sm" id="btnAddSpace" aria-label="Insert word space" title="Word space">
-            <svg viewBox="0 0 18 18" aria-hidden="true">
-              <path d="M3.5 8.5v3h11v-3" />
-            </svg>
-          </button>
-        </div>
-
         <div class="meter-row">
           <div class="current-morse-pills" id="activeMorsePills" aria-hidden="true"></div>
           <div class="gap-progress-track" title="Letter commits when this fills">
@@ -380,6 +366,38 @@
           <g id="pcbTargetLayer" aria-hidden="true"></g>
           <g id="pcbHitLayer"></g>
         </svg>
+        <!-- Keys in the board's four corners: round on phones, labelled
+             rectangles on wider screens. Top: digits and zoom. Bottom: space
+             on the left and delete on the right, like a keyboard. -->
+        <button type="button" class="board-key board-key-top board-key-left board-toggle" id="btnBoardDigits" aria-pressed="false" aria-label="Show the digits on the board" title="Show the digits (0–9)">
+          <span class="board-key-glyph" aria-hidden="true">0–9</span>
+          <span class="board-key-label">digits</span>
+        </button>
+        <button type="button" class="board-key board-key-top board-key-right board-toggle" id="btnBoardZoom" data-zoom="locked" aria-pressed="false" aria-label="Zoom the board: tap to zoom and pan, hold to follow" title="Tap: zoom and pan · Hold: follow">
+          <svg class="i-zoom" viewBox="0 0 18 18" aria-hidden="true">
+            <circle cx="8" cy="8" r="4.6" />
+            <path d="M11.4 11.4L15 15M6 8h4M8 6v4" />
+          </svg>
+          <svg class="i-follow" viewBox="0 0 18 18" aria-hidden="true">
+            <circle cx="9" cy="9" r="5" />
+            <circle cx="9" cy="9" r="1.4" />
+            <path d="M9 1.8v2.6M9 13.6v2.6M1.8 9h2.6M13.6 9h2.6" />
+          </svg>
+          <span class="board-key-label" id="boardZoomLabel">zoom</span>
+        </button>
+        <button type="button" class="board-key board-key-right" id="btnBackspace" aria-label="Delete last character, hold to clear all" title="Delete (hold to clear)">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M7.2 4.5H15v9H7.2L3.2 9z" />
+            <path d="M9.6 7.3l3.2 3.4M12.8 7.3l-3.2 3.4" />
+          </svg>
+          <span class="board-key-label">delete</span>
+        </button>
+        <button type="button" class="board-key board-key-left" id="btnAddSpace" aria-label="Insert word space" title="Word space">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M3.5 8.5v3h11v-3" />
+          </svg>
+          <span class="board-key-label">space</span>
+        </button>
       </div>
 
       <!-- Keycaps: dash paddle, KEY, dot paddle -->

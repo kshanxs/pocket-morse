@@ -9,7 +9,15 @@ const PREVIEW_FAINT = 0.26; // both possible next letters
 const PREVIEW_STRONG = 0.6; // the one a held key would give right now
 const PREVIEW_OTHER = 0.1; // the other one while a key is held
 
+// Told when a path lights (with its code) and when the board goes dark, so
+// the board view can follow what is lit.
+let pathListener = { lit() {}, cleared() {} };
+export function setPathListener(listener) {
+  pathListener = listener;
+}
+
 export function clearTreeHighlights() {
+  pathListener.cleared();
   for (const p of Object.values(nodePhys)) {
     p.active = false;
     p.glow.target = 0;
@@ -66,8 +74,9 @@ export function highlightPathForCode(code, popTipOnly = false) {
   for (let i = 0; i < code.length; i++) {
     prefix += code[i];
     const node = NODE_BY_CODE[prefix];
-    // Signs and prosigns leave the board: light it as far as it goes.
-    if (!node) break;
+    // Signs and prosigns leave the board, and the letters board has no
+    // digits: light it as far as it goes.
+    if (!node || !nodePhys[node.id]) break;
 
     const trace = tracePhys[`${prevId}->${node.id}`];
     if (trace) {
@@ -86,6 +95,7 @@ export function highlightPathForCode(code, popTipOnly = false) {
     prevId = node.id;
     lastNode = node;
   }
+  pathListener.lit(code);
   return lastNode;
 }
 
@@ -99,7 +109,7 @@ export function showBranchPreview(code, emphasis = null) {
   if (!from) return;
   for (const sym of ['.', '-']) {
     const child = NODE_BY_CODE[code + sym];
-    if (!child) continue;
+    if (!child || !nodePhys[child.id]) continue;
     const level = emphasis ? (emphasis === sym ? PREVIEW_STRONG : PREVIEW_OTHER) : PREVIEW_FAINT;
     nodePhys[child.id].glow.target = level;
     const trace = tracePhys[`${from.id}->${child.id}`];
@@ -111,7 +121,8 @@ export function shimmerCommitPath(code, isIdle = () => true) {
   if (!code) return;
   let valid = '';
   for (const sym of code) {
-    if (!NODE_BY_CODE[valid + sym]) break;
+    const node = NODE_BY_CODE[valid + sym];
+    if (!node || !nodePhys[node.id]) break;
     valid += sym;
   }
 
