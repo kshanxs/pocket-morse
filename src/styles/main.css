@@ -2017,6 +2017,26 @@ html[data-theme='dark'] .quiz-seg {
   display: block;
 }
 
+/* Phones: space and delete are wider keys with bigger icons, like a
+   keyboard's. Their width stays clear of the H and 5 labels beside them. */
+@media (max-width: 560px) {
+  .board-key:not(.board-key-top) {
+    width: 52px;
+    height: 40px;
+    border-radius: 10px;
+  }
+  .board-key:not(.board-key-top) svg {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+@media (min-width: 380px) and (max-width: 560px) {
+  .board-key:not(.board-key-top) {
+    width: 60px;
+  }
+}
+
 /* Wider screens: labelled rectangles */
 @media (min-width: 561px) {
   .board-key {
@@ -2071,8 +2091,87 @@ html[data-theme='dark'] .quiz-seg {
   }
 }
 
+/* Digits grown as roots on the letters board (pcb.js setDigitBranch): the
+   line draws out from its parent, then the node pops open at its end. Going,
+   the node closes first and the line pulls back into the parent. --d staggers
+   each root after the one before it. */
+.pcb-grow {
+  stroke-dasharray: 1 1;
+  animation: rootGrow 300ms cubic-bezier(0.3, 0.7, 0.4, 1) var(--d, 0ms) both;
+}
+
+.pcb-grow.is-leaving {
+  animation: rootPull 240ms cubic-bezier(0.5, 0, 0.8, 0.4) calc(var(--d, 0ms) + 160ms) both;
+}
+
+.pcb-ghost {
+  animation: ghostIn 260ms cubic-bezier(0.2, 0.9, 0.3, 1.35) calc(var(--d, 0ms) + 220ms) both;
+}
+
+.pcb-ghost.is-leaving {
+  animation: ghostOut 170ms cubic-bezier(0.5, 0, 0.8, 0.4) var(--d, 0ms) both;
+}
+
+/* How near a root is: two steps off it is faint, one step off brighter, and
+   on the keyed path it is a full part of the board (and lights as usual). */
+[data-reach] {
+  transition: opacity 420ms var(--ease);
+}
+
+[data-reach='far'] {
+  opacity: 0.3;
+}
+
+[data-reach='near'] {
+  opacity: 0.7;
+}
+
+@keyframes rootGrow {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes rootPull {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes ghostIn {
+  from {
+    transform: scale(0);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ghostOut {
+  from {
+    transform: scale(1);
+    opacity: 1;
+  }
+  to {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .pcb-svg.is-swapping {
+  .pcb-svg.is-swapping,
+  .pcb-grow,
+  .pcb-grow.is-leaving,
+  .pcb-ghost,
+  .pcb-ghost.is-leaving {
     animation: none;
   }
 }

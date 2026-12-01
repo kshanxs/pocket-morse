@@ -10,6 +10,7 @@
  */
 import { SVG_NS, COLORS } from './tree-data.js';
 import { Spring } from './spring.js';
+import { reduceMotion } from './motion.js';
 
 export const nodePhys = {};
 export const tracePhys = {};
@@ -57,7 +58,7 @@ function makeNodeShape(node, attrs = {}) {
 }
 
 // The full phone board's width, in board units (layout.js 'portrait')
-const PORTRAIT_W = 430;
+const PORTRAIT_W = 460;
 
 const MONO = { 'font-family': 'JetBrains Mono, monospace', 'font-weight': 700 };
 
@@ -74,7 +75,7 @@ function buildDecor(layer, L) {
   const title = { class: 'pcb-title', 'font-size': 16, 'letter-spacing': '0.26em', 'text-anchor': 'middle', ...MONO };
   const side = portrait ? el('g', { transform: `scale(${W / PORTRAIT_W})` }) : null;
   if (portrait) {
-    side.appendChild(el('text', { ...title, x: 0, y: 6, transform: `translate(16 351.5) rotate(-90)` }, 'MORSE CODE'));
+    side.appendChild(el('text', { ...title, x: 0, y: 6, transform: `translate(30 328) rotate(-90)` }, 'MORSE CODE'));
     layer.appendChild(side);
   } else layer.appendChild(el('text', { ...title, x: W / 2, y: 34 }, 'MORSE CODE'));
 
@@ -88,7 +89,7 @@ function buildDecor(layer, L) {
   const legend = el('g', { 'font-size': 10, 'letter-spacing': '0.08em', ...MONO, 'font-weight': 600 });
   if (portrait) {
     // Reads top to bottom, in the gap between the digit column's 6 and 2
-    legend.setAttribute('transform', `translate(${PORTRAIT_W - 16} 432) rotate(90)`);
+    legend.setAttribute('transform', `translate(${PORTRAIT_W - 16} 391) rotate(90)`);
     legend.setAttribute('font-size', 13);
     legend.appendChild(el('rect', { class: 'legend-dash', x: -54, y: -4, width: 18, height: 8, rx: 4 }));
     legend.appendChild(el('text', { class: 'legend-text', x: -30, y: 4.5 }, 'UP'));
@@ -110,14 +111,115 @@ export function getLayout() {
   return current;
 }
 
+let layers = null;
+let inspect = () => {};
+
+// Each node and line in the board's layers; `grow` makes them roots that
+// grow in (see setDigitBranch). Returns every element made, for removal.
+function addTrace(from, to, grow = null) {
+  const color = to.type === 'dot' ? COLORS.dot : COLORS.dash;
+  const d = `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
+  const line = { d, 'stroke-linecap': 'round', fill: 'none', ...(grow ? { pathLength: 1, class: 'pcb-grow', style: grow } : {}) };
+  const baseEl = el('path', { ...line, class: grow ? 'pcb-trace pcb-grow' : 'pcb-trace', 'stroke-width': 2.2 });
+  const bloomEl = el('path', { ...line, stroke: color, 'stroke-width': 5.2, opacity: 0 });
+  const crispEl = el('path', { ...line, stroke: color, 'stroke-width': 3.6, opacity: 0 });
+  layers.baseTraces.appendChild(baseEl);
+  layers.tracesBloom.appendChild(bloomEl);
+  layers.tracesCrisp.appendChild(crispEl);
+  tracePhys[`${from.id}->${to.id}`] = { active: false, glow: new Spring(0, 210, 18), bloomEl, crispEl };
+  return [baseEl, bloomEl, crispEl];
+}
+
+function addNode(node, labelSize, grow = null) {
+  const color = node.type === 'root' ? COLORS.rootAccent : node.type === 'dot' ? COLORS.dot : COLORS.dash;
+  const at = { transform: `translate(${node.x}, ${node.y})` };
+  // Roots scale in from their centre: a middle group carries that, so it
+  // never fights the translate or the springs' squash and stretch.
+  const mid = () => el('g', grow ? { class: 'pcb-ghost', style: grow } : {});
+
+  const ambientCircle = el('circle', { cx: node.x, cy: node.y, r: node.type === 'root' ? 24 : node.kind === 'junction' ? 10 : 20, fill: color, opacity: 0 });
+  layers.ambient.appendChild(ambientCircle);
+
+  const baseGroup = el('g', at);
+  const baseMid = mid();
+  baseGroup.appendChild(baseMid);
+  let outlineEl = null;
+  let labelEl = null;
+  if (node.type === 'root') {
+    baseMid.appendChild(makeNodeShape(node, { class: 'pcb-root' }));
+  } else {
+    outlineEl = makeNodeShape(node, { class: node.kind === 'junction' ? 'pcb-pad pcb-via' : 'pcb-pad', 'stroke-width': 1.5 });
+    baseMid.appendChild(outlineEl);
+  }
+  if (node.type !== 'root' && node.kind !== 'junction') {
+    labelEl = el('text', {
+      x: node.lx,
+      y: node.ly,
+      'text-anchor': 'middle',
+      'dominant-baseline': 'central',
+      class: node.kind === 'digit' ? 'pcb-label pcb-label-digit' : 'pcb-label',
+      'font-size': labelSize,
+      'pointer-events': 'none',
+      ...MONO
+    }, node.id);
+    baseMid.appendChild(labelEl);
+  }
+  layers.baseNodes.appendChild(baseGroup);
+
+  const lit = () => {
+    const wrap = el('g', at);
+    const m = mid();
+    const inner = el('g', { opacity: 0 });
+    inner.appendChild(makeNodeShape(node, { fill: color, stroke: color }));
+    m.appendChild(inner);
+    wrap.appendChild(m);
+    return [wrap, inner];
+  };
+  const [bloomWrap, bloomInner] = lit();
+  const [crispWrap, crispInner] = lit();
+  layers.nodesBloom.appendChild(bloomWrap);
+  layers.nodesCrisp.appendChild(crispWrap);
+
+  nodePhys[node.id] = {
+    node,
+    color,
+    active: false,
+    scaleX: new Spring(1, 320, 16),
+    scaleY: new Spring(1, 320, 16),
+    glow: new Spring(0, 220, 17),
+    bloomInner,
+    crispInner,
+    ambientCircle,
+    outlineEl,
+    labelEl
+  };
+  const made = [ambientCircle, baseGroup, bloomWrap, crispWrap];
+
+  // Keyboard target (pointer taps are handled by nearest-letter below)
+  if (grow === null && node.type !== 'root' && node.kind !== 'junction') {
+    const hit = el('g', { ...at, class: 'node-hit', tabindex: 0, role: 'button', 'aria-label': `Play ${node.kind === 'digit' ? 'digit' : 'letter'} ${node.id}` });
+    hit.appendChild(el('circle', { cx: 0, cy: 0, r: 18, fill: 'transparent' }));
+    hit.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        inspect(node);
+      }
+    });
+    layers.hit.appendChild(hit);
+    made.push(hit);
+  }
+  return made;
+}
+
 export function buildPcbSvg(L, onInspectNode) {
   current = L;
   hovered = null;
+  inspect = onInspectNode;
   const svg = $('pcbSvg');
   svg.setAttribute('viewBox', `0 0 ${L.width} ${L.height}`);
   svg.dataset.layout = L.mode;
 
-  const layers = {
+  layers = {
     decor: $('pcbDecor'),
     ambient: $('pcbAmbientLayer'),
     baseTraces: $('pcbBaseTracesLayer'),
@@ -132,94 +234,101 @@ export function buildPcbSvg(L, onInspectNode) {
   Object.values(layers).forEach(clear);
   for (const k of Object.keys(nodePhys)) delete nodePhys[k];
   for (const k of Object.keys(tracePhys)) delete tracePhys[k];
+  for (const g of branch.values()) clearTimeout(g.timer);
+  branch.clear();
 
   buildDecor(layers.decor, L);
-
-  // Traces
-  for (const { from, to } of L.edges) {
-    const color = to.type === 'dot' ? COLORS.dot : COLORS.dash;
-    const d = `M ${from.x} ${from.y} L ${to.x} ${to.y}`;
-    const line = { d, 'stroke-linecap': 'round', fill: 'none' };
-    layers.baseTraces.appendChild(el('path', { ...line, class: 'pcb-trace', 'stroke-width': 2.2 }));
-    const bloomEl = el('path', { ...line, stroke: color, 'stroke-width': 5.2, opacity: 0 });
-    const crispEl = el('path', { ...line, stroke: color, 'stroke-width': 3.6, opacity: 0 });
-    layers.tracesBloom.appendChild(bloomEl);
-    layers.tracesCrisp.appendChild(crispEl);
-    tracePhys[`${from.id}->${to.id}`] = { active: false, glow: new Spring(0, 210, 18), bloomEl, crispEl };
-  }
-
+  for (const { from, to } of L.edges) addTrace(from, to);
   // Root, letters, digits and blank junctions
-  for (const node of [L.root, ...L.nodes]) {
-    const color = node.type === 'root' ? COLORS.rootAccent : node.type === 'dot' ? COLORS.dot : COLORS.dash;
-    const at = { transform: `translate(${node.x}, ${node.y})` };
-
-    const ambientCircle = el('circle', { cx: node.x, cy: node.y, r: node.type === 'root' ? 24 : node.kind === 'junction' ? 10 : 20, fill: color, opacity: 0 });
-    layers.ambient.appendChild(ambientCircle);
-
-    const baseGroup = el('g', at);
-    let outlineEl = null;
-    let labelEl = null;
-    if (node.type === 'root') {
-      baseGroup.appendChild(makeNodeShape(node, { class: 'pcb-root' }));
-    } else {
-      outlineEl = makeNodeShape(node, { class: node.kind === 'junction' ? 'pcb-pad pcb-via' : 'pcb-pad', 'stroke-width': 1.5 });
-      baseGroup.appendChild(outlineEl);
-    }
-    if (node.type !== 'root' && node.kind !== 'junction') {
-      labelEl = el('text', {
-        x: node.lx,
-        y: node.ly,
-        'text-anchor': 'middle',
-        'dominant-baseline': 'central',
-        class: node.kind === 'digit' ? 'pcb-label pcb-label-digit' : 'pcb-label',
-        'font-size': L.labelSize,
-        'pointer-events': 'none',
-        ...MONO
-      }, node.id);
-      baseGroup.appendChild(labelEl);
-    }
-    layers.baseNodes.appendChild(baseGroup);
-
-    const lit = () => {
-      const wrap = el('g', at);
-      const inner = el('g', { opacity: 0 });
-      inner.appendChild(makeNodeShape(node, { fill: color, stroke: color }));
-      wrap.appendChild(inner);
-      return [wrap, inner];
-    };
-    const [bloomWrap, bloomInner] = lit();
-    const [crispWrap, crispInner] = lit();
-    layers.nodesBloom.appendChild(bloomWrap);
-    layers.nodesCrisp.appendChild(crispWrap);
-
-    nodePhys[node.id] = {
-      node,
-      color,
-      active: false,
-      scaleX: new Spring(1, 320, 16),
-      scaleY: new Spring(1, 320, 16),
-      glow: new Spring(0, 220, 17),
-      bloomInner,
-      crispInner,
-      ambientCircle,
-      outlineEl,
-      labelEl
-    };
-
-    // Keyboard target (pointer taps are handled by nearest-letter below)
-    if (node.type !== 'root' && node.kind !== 'junction') {
-      const hit = el('g', { ...at, class: 'node-hit', tabindex: 0, role: 'button', 'aria-label': `Play ${node.kind === 'digit' ? 'digit' : 'letter'} ${node.id}` });
-      hit.appendChild(el('circle', { cx: 0, cy: 0, r: 18, fill: 'transparent' }));
-      hit.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          onInspectNode(node);
-        }
-      });
-      layers.hit.appendChild(hit);
-    }
-  }
+  for (const node of [L.root, ...L.nodes]) addNode(node, L.labelSize);
   drawTarget();
+}
+
+/* The letters board can grow single digits as roots. setDigitBranch(nodes,
+   full) makes the board hold exactly these digits and blank junctions, drawn
+   where the full board `full` has them (both boards line up on the root):
+   new ones grow out from their parent, a line first and then the node, and
+   ones no longer wanted shrink back into it and are removed. */
+const branch = new Map(); // id -> { node, els, depth, leaving, timer }
+const GROW_STEP = 260; // ms between one root and the next one out (after its parent opens)
+const LEAVE_MS = 420; // a node shrinking, then its line pulling back
+
+export function setDigitBranch(nodes, full, code = '') {
+  if (!current || current.digits) return;
+  const still = reduceMotion();
+  const wanted = new Set(nodes.map((n) => n.id));
+  const dx = current.root.x - full.root.x;
+  const dy = current.root.y - full.root.y;
+
+  // Grow what is new, parents first
+  const depth = {};
+  for (const n of nodes) {
+    const had = branch.get(n.id);
+    if (had) {
+      if (had.leaving) {
+        // Wanted again before it was gone: grow it back from where it is
+        clearTimeout(had.timer);
+        had.leaving = false;
+        for (const e of had.anim) {
+          e.style.setProperty('--d', '0ms');
+          e.classList.remove('is-leaving');
+        }
+      }
+      continue;
+    }
+    const f = full.byId[n.id];
+    const node = { ...f, x: f.x + dx, y: f.y + dy };
+    const parent = current.byId[n.parent] || branch.get(n.parent)?.node;
+    if (!parent) continue;
+    depth[n.id] = n.parent in depth ? depth[n.parent] + 1 : 0;
+    const grow = still ? null : `--d: ${depth[n.id] * GROW_STEP}ms`;
+    const els = [...addTrace(parent, node, grow || ''), ...addNode(node, current.labelSize, grow || '')];
+    const anim = els.flatMap((e) => [e, ...e.querySelectorAll('*')]).filter((e) => e.classList?.contains('pcb-grow') || e.classList?.contains('pcb-ghost'));
+    // The line and the outline, dimmed by how far off the root is
+    branch.set(n.id, { node, els, anim, reach: [els[0], els[4]], edge: `${parent.id}->${node.id}`, leaving: false, timer: 0 });
+  }
+
+  // Further off is fainter; a step away is brighter; on the path it lights
+  for (const g of branch.values()) {
+    if (g.leaving) continue;
+    const away = g.node.code.length - code.length;
+    const reach = away >= 2 ? 'far' : away === 1 ? 'near' : 'on';
+    for (const e of g.reach) e.dataset.reach = reach;
+  }
+
+  // Shrink what is no longer wanted, the deepest first
+  const going = [...branch.entries()].filter(([id, g]) => !wanted.has(id) && !g.leaving);
+  const level = (id) => branch.get(id).node.code.length;
+  const deepest = Math.max(0, ...going.map(([id]) => level(id)));
+  for (const [id, g] of going) {
+    g.leaving = true;
+    const delay = still ? 0 : (deepest - level(id)) * (LEAVE_MS / 2);
+    for (const e of g.anim) {
+      e.style.setProperty('--d', `${delay}ms`);
+      e.classList.add('is-leaving');
+    }
+    g.timer = setTimeout(() => {
+      for (const e of g.els) e.remove();
+      delete nodePhys[id];
+      delete tracePhys[g.edge];
+      branch.delete(id);
+    }, still ? 0 : delay + LEAVE_MS);
+  }
+}
+
+/** Where the board's roots are now (letters-board units), for the view. */
+export function digitBranchPoints() {
+  const out = [];
+  for (const g of branch.values()) {
+    if (g.leaving) continue;
+    out.push({ x: g.node.x, y: g.node.y }, { x: g.node.x + (g.node.lx || 0), y: g.node.y + (g.node.ly || 0) });
+  }
+  return out;
+}
+
+/** A node on the board now: from the layout, or a grown root. */
+export function boardNode(id) {
+  return current?.byId[id] || branch.get(id)?.node || null;
 }
 
 /**

@@ -13,7 +13,7 @@
  * transposes it: the spine runs top to bottom, dashes go up from the root,
  * dots go down, and depth grows to the right.
  */
-import { ROOT_NODE, TREE_NODES } from './tree-data.js';
+import { NODE_BY_CODE, ROOT_NODE, TREE_NODES } from './tree-data.js';
 
 export const GRID = {
   // Dash side
@@ -45,12 +45,14 @@ export const GRID = {
 // just draw larger in it.
 const LAYOUTS = {
   landscape: { width: 780, height: 392, step: [50, 54], origin: [390, 80], transpose: false, labelSize: 13 },
-  // A top band holds the title and the two top corner keys
-  portrait: { width: 430, height: 703, step: [62, 42], origin: [84, 369], transpose: true, labelSize: 16 },
+  // Phones are short of height, not width: thin top and bottom margins, and a
+  // left band wide enough that the root column clears the left corner keys
+  // (and holds the title). Only the spine reaches the top and bottom rows.
+  portrait: { width: 460, height: 656, step: [62, 42], origin: [108, 328], transpose: true, labelSize: 18 },
   // Columns -5..6 and rows 0..4, centred across
   'landscape-letters': { width: 672, height: 338, step: [50, 54], origin: [311, 80], transpose: false, labelSize: 13 },
-  // Rows -5..6 down the spine under the same top band; levels 0..4 across
-  'portrait-letters': { width: 376.79, height: 616, step: [62, 42], origin: [92.79, 293.75], transpose: true, labelSize: 16 }
+  // Rows -5..6 down the spine with the same margins; levels 0..4 across
+  'portrait-letters': { width: 371.65, height: 530, step: [62, 42], origin: [92, 244], transpose: true, labelSize: 18 }
 };
 
 const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
@@ -145,4 +147,28 @@ export function computeLayout(mode = 'landscape', { digits = true } = {}) {
     byId,
     hitRadius: Math.min(sx, sy) * 0.75
   };
+}
+
+/**
+ * The digits and blank junctions the letters board needs for a keyed code:
+ * the ones on its path, and those up to `ahead` more dots or dashes away
+ * (drawn fainter the further off they are). Parents come before children.
+ * Empty while no digit is that close.
+ */
+export const BRANCH_AHEAD = 2;
+
+export function digitBranchFor(code, ahead = BRANCH_AHEAD) {
+  const out = [];
+  const add = (c) => {
+    const n = NODE_BY_CODE[c];
+    if (n && n.kind !== 'letter' && n !== ROOT_NODE) out.push(n);
+  };
+  for (let i = 1; i <= code.length; i++) add(code.slice(0, i));
+  if (!NODE_BY_CODE[code]) return out;
+  let level = [code];
+  for (let d = 1; d <= ahead; d++) {
+    level = level.flatMap((c) => [c + '.', c + '-']).filter((c) => NODE_BY_CODE[c]);
+    level.forEach(add);
+  }
+  return out;
 }

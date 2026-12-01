@@ -18,6 +18,7 @@ const DRAG_PX = 6; // movement that turns a tap into a drag
 let svg = null;
 let mode = 'locked';
 let base = null; // the whole board
+let home = null; // the resting view: the board, or more of it while roots grow (setExtent)
 let view = null; // what is shown now
 let goal = null; // where the view is easing to
 let restTimer = 0;
@@ -27,21 +28,22 @@ const same = (a, b) => ['x', 'y', 'w', 'h'].every((k) => Math.abs(a[k] - b[k]) <
 
 function apply() {
   svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
-  // Zoomed in, the board is cut at its window, or the rest of it would draw
-  // over the page (the board's SVG lets LED glow spill out at full size).
-  svg.classList.toggle('is-zoomed', view.w < base.w - 0.5);
+  // Away from the plain board, it is cut at its window, or what lies outside
+  // the view would draw over the page (the board's SVG lets LED glow spill
+  // out at full size).
+  svg.classList.toggle('is-zoomed', !same(view, base));
 }
 
-/** Keep a view the board's shape, inside the board, and within the zoom limit. */
-function clamp(r, maxZoom = MAX_ZOOM) {
+/** Keep a view the board's shape, inside `within`, and within the zoom limit. */
+function clamp(r, maxZoom = MAX_ZOOM, within = home) {
   const aspect = base.w / base.h;
-  const w = Math.min(base.w, Math.max(base.w / maxZoom, r.w, r.h * aspect));
+  const w = Math.min(within.w, Math.max(base.w / maxZoom, r.w, r.h * aspect));
   const h = w / aspect;
   const cx = r.x + r.w / 2;
   const cy = r.y + r.h / 2;
   return {
-    x: Math.min(base.x + base.w - w, Math.max(base.x, cx - w / 2)),
-    y: Math.min(base.y + base.h - h, Math.max(base.y, cy - h / 2)),
+    x: Math.min(within.x + within.w - w, Math.max(within.x, cx - w / 2)),
+    y: Math.min(within.y + within.h - h, Math.max(within.y, cy - h / 2)),
     w,
     h
   };
@@ -58,6 +60,7 @@ function setGoal(r, snap = false) {
 /** Every rebuild of the board starts from the whole board. */
 export function zoomBoardBuilt(L) {
   base = { x: 0, y: 0, w: L.width, h: L.height };
+  home = { ...base };
   view = { ...base };
   goal = { ...base };
   apply();
@@ -82,7 +85,7 @@ export function setZoomMode(next) {
   clearTimeout(restTimer);
   svg.classList.toggle('is-zoomable', mode === 'free');
   svg.dataset.zoom = mode;
-  if (mode === 'locked') setGoal({ ...base });
+  if (mode === 'locked') setGoal({ ...home });
   else if (mode === 'follow') rest(0);
 }
 
@@ -113,8 +116,31 @@ export function rest(delay = 1400) {
   restTimer = setTimeout(() => {
     const points = restProvider();
     if (points && points.length) follow(points);
-    else setGoal({ ...base });
+    else setGoal({ ...home });
   }, delay);
+}
+
+/**
+ * Rest on more than the board: the smallest view of its shape that holds the
+ * board and these points (with a margin), inside `outer`. null goes back to
+ * the board. A locked view, or a free one that was resting, eases along.
+ */
+export function setExtent(points, outer) {
+  if (!base) return;
+  const wasHome = same(goal, home);
+  let next = { ...base };
+  if (points && points.length && outer) {
+    const pad = FOLLOW_PAD * 0.7;
+    const x0 = Math.min(base.x, ...points.map((p) => p.x - pad));
+    const y0 = Math.min(base.y, ...points.map((p) => p.y - pad));
+    const x1 = Math.max(base.x + base.w, ...points.map((p) => p.x + pad));
+    const y1 = Math.max(base.y + base.h, ...points.map((p) => p.y + pad));
+    next = clamp({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, MAX_ZOOM, outer);
+  }
+  if (same(next, home)) return;
+  home = next;
+  if (mode === 'locked' || wasHome) setGoal({ ...home });
+  else setGoal(clamp(goal, mode === 'follow' ? FOLLOW_MAX_ZOOM : MAX_ZOOM));
 }
 
 /** Wire the gestures once. They act only in free mode. */

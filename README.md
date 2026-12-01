@@ -107,9 +107,14 @@ lights them as far as it goes.
 ### Letters first, digits when needed
 
 The board shows the 26 letters by default, drawn larger. The digits fold in by
-themselves when something needs them (the 0 to 9 quiz set, a digit in an Encode
-message, or keying past every letter), or stay on when you press `0–9`. The
-board keeps one size either way, so nothing below it moves.
+themselves when something needs them (the 0 to 9 quiz set or a digit in an
+Encode message), or stay on when you press `0–9`. The board keeps one size
+either way, so nothing below it moves.
+
+While you key on the letters board, only the digit branch you are heading for
+grows out like roots: faint two steps away, brighter one step away, lit on your
+path. The view eases out to hold them, and they pull back once the letter is
+done (a keyed digit stays a moment longer).
 
 ### Zoom and follow
 

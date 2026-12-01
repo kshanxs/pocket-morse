@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vite-plus/test';
-import { computeLayout } from './layout.js';
+import { computeLayout, digitBranchFor } from './layout.js';
 import { TREE_NODES, NODE_BY_CODE, textToMorse, codeToMorse, isLeaf, tokenize } from './tree-data.js';
 
 describe('tree data', () => {
@@ -99,4 +99,43 @@ describe('letters board', () => {
       }
     });
   }
+});
+
+describe('digit branch on the letters board', () => {
+  const ids = (code) => digitBranchFor(code).map((n) => n.id);
+
+  it('adds nothing for letters with no digit after them', () => {
+    for (const code of ['', '.', '-', '.-', '-.-.', '--.-', '-.-', '.-.']) expect(ids(code)).toEqual([]);
+  });
+
+  it('grows the next steps as roots from a letter next to the digits', () => {
+    expect(ids('....').sort()).toEqual(['4', '5']); // H
+  });
+
+  it('starts the roots two steps early, so they show on the way', () => {
+    expect(ids('---').sort()).toEqual(['0', '8', '9', 'j----', 'j---.']); // O
+    expect(ids('...').sort()).toEqual(['3', '4', '5']); // S
+    expect(ids('--').sort()).toEqual(['j----', 'j---.']); // M: the junctions only
+    expect(ids('.--')).toEqual(['1']); // W
+  });
+
+  it('keeps the keyed path and grows what one more symbol reaches', () => {
+    expect(ids('----').sort()).toEqual(['0', '9', 'j----']);
+    expect(ids('-----').sort()).toEqual(['0', 'j----']);
+    expect(ids('.----')).toEqual(['1']);
+  });
+
+  it('lists parents before children, so each root grows from something drawn', () => {
+    const list = digitBranchFor('---');
+    for (const n of list) {
+      const parentAt = list.findIndex((m) => m.id === n.parent);
+      expect(parentAt).toBeLessThan(list.indexOf(n));
+    }
+  });
+
+  it('only ever adds digits and junctions', () => {
+    for (const code of ['....', '---', '----', '..--', '-....']) {
+      expect(digitBranchFor(code).every((n) => n.kind !== 'letter')).toBe(true);
+    }
+  });
 });

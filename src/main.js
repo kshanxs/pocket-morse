@@ -17,9 +17,9 @@ import {
   codeToMorse,
   textToMorse
 } from './tree-data.js';
-import { computeLayout } from './layout.js';
+import { computeLayout, digitBranchFor } from './layout.js';
 import { AudioEngine } from './audio.js';
-import { buildPcbSvg, getLayout, initPcbInteractions, nodePhys, setTarget, tracePhys } from './pcb.js';
+import { boardNode, buildPcbSvg, digitBranchPoints, getLayout, initPcbInteractions, nodePhys, setDigitBranch, setTarget, tracePhys } from './pcb.js';
 import {
   clearTreeHighlights,
   clearPreview,
@@ -29,7 +29,7 @@ import {
   shimmerCommitPath,
   showBranchPreview
 } from './tree-hl.js';
-import { follow, getZoomMode, initZoom, rest, setRestProvider, setZoomMode, stepZoom, zoomBoardBuilt } from './zoom.js';
+import { follow, getZoomMode, initZoom, rest, setExtent, setRestProvider, setZoomMode, stepZoom, zoomBoardBuilt } from './zoom.js';
 import { agent, setAgentState, triggerAgentBlink, renderAgent } from './agent.js';
 import { spawnBurst } from './fx.js';
 import { addSymbol, finishRun } from './decoder.js';
@@ -239,6 +239,7 @@ function inputSymbol(sym, startedAt = performance.now(), endedAt = startedAt) {
     state.codeGaps = [];
     resetGap();
     clearTreeHighlights();
+    settleDigitBranch();
     setAgentState('STUCK');
     AudioEngine.playChime(false);
     buzz(FEEL.error);
@@ -259,7 +260,7 @@ function inputSymbol(sym, startedAt = performance.now(), endedAt = startedAt) {
   state.lastInputAt = endedAt;
   state.letterGapActive = true;
 
-  noteKeyedCode(state.currentCode);
+  syncDigitBranch();
   highlightPathForCode(state.currentCode, true);
   showBranchPreview(state.currentCode);
   elGapFill.classList.toggle('leaf', isLeaf(state.currentCode));
@@ -285,6 +286,7 @@ function commitCurrentLetter() {
 
   if (!chars) {
     clearTreeHighlights();
+    settleDigitBranch();
     setAgentState('STUCK');
     AudioEngine.playChime(false);
     buzz(FEEL.error);
@@ -298,6 +300,7 @@ function commitCurrentLetter() {
 // the quiz.
 function commitChars(chars) {
   clearPreview();
+  settleDigitBranch(chars);
   if (state.mode === 'quiz') {
     for (const ch of chars) handleQuizSubmission(ch.id, ch.code);
     return;
@@ -423,6 +426,7 @@ bindPaddle(btnDashPaddle, '-');
 function handleBackspace() {
   if (state.currentCode) {
     state.currentCode = state.currentCode.slice(0, -1);
+    syncDigitBranch();
     if (state.currentCode) {
       state.lastInputAt = performance.now();
       state.letterGapActive = true;
@@ -486,6 +490,7 @@ async function inspectNode(node, { audioOnly = false } = {}) {
   if (state.isPlayingEncode) stopEncodePlayback();
   state.currentCode = '';
   resetGap();
+  syncDigitBranch();
   renderReadout();
 
   const runId = ++state.inspectRunId;
@@ -786,6 +791,7 @@ async function startEncodePlayback() {
 
   stopEncodePlayback();
   state.currentCode = '';
+  syncDigitBranch();
   state.letterGapActive = false;
   state.isPlayingEncode = true;
   const runId = ++state.encodeRunId;
@@ -1317,6 +1323,7 @@ function dropPendingKeying({ wipe = false } = {}) {
   state.codeGaps = [];
   resetGap();
   clearTreeHighlights();
+  syncDigitBranch();
   renderReadout();
   renderActiveMorsePills();
 }
@@ -1387,8 +1394,8 @@ document.querySelectorAll('.mode-btn').forEach((btn) => {
       panel.inert = mode !== m;
     }
 
-    boardKeyedDigits = false;
     syncBoardDigits();
+    syncDigitBranch('');
     if (mode !== 'quiz') setTarget(null);
     if (mode !== 'encode') setGlossaryOpen(false);
     if (mode === 'encode') {
@@ -1648,6 +1655,7 @@ function clearReadout() {
   state.inspectLabel = '';
   resetGap();
   clearTreeHighlights();
+  syncDigitBranch();
   renderReadout();
   renderActiveMorsePills();
 }
@@ -1883,23 +1891,16 @@ window.addEventListener('resize', fitBoard);
 if (document.fonts) document.fonts.ready.then(fitBoard);
 
 // Letters board or full board. The digits come in when something needs them:
-// the 0-9 quiz set, a message with a digit, or keying past every letter.
+// the 0-9 quiz set, or a message with a digit. Keying past the letters only
+// grows the digits it needs (see syncDigitBranch).
 let boardDigits = false;
-let boardKeyedDigits = false; // the keyer went past the letters
-
-// Codes that still lead to a letter (every prefix of every letter's code).
-const LETTER_PREFIXES = new Set(['']);
-for (const n of KEY_NODES) {
-  if (n.kind !== 'letter') continue;
-  for (let k = 1; k <= n.code.length; k++) LETTER_PREFIXES.add(n.code.slice(0, k));
-}
 
 // The 0-9 key pins the digits on; unpinned, they come and go by themselves.
 const btnBoardDigits = document.getElementById('btnBoardDigits');
 let digitsPinned = storeGet('morse-digits') === '1';
 
 function boardWantsDigits() {
-  if (digitsPinned || boardKeyedDigits) return true;
+  if (digitsPinned) return true;
   if (state.mode === 'quiz') return state.quizUnit === 'letters' && quizPool().some((id) => /\d/.test(id));
   if (state.mode === 'encode') return /\d/.test(encodeInput.value);
   return false;
@@ -1918,16 +1919,33 @@ function syncBoardDigits() {
   pcbSvgEl.classList.add('is-swapping');
 }
 
-// Keying: digits come in as soon as the code leaves the letters, and go when
-// the next letter starts, so a keyed digit stays lit until then.
-function noteKeyedCode(code) {
-  if (code && !LETTER_PREFIXES.has(code)) {
-    boardKeyedDigits = true;
-    syncBoardDigits();
-  } else if (code && boardKeyedDigits) {
-    boardKeyedDigits = false;
-    syncBoardDigits();
-  }
+// On the letters board, the digits (and blank junctions) a keyed code needs
+// grow in as roots: those on its path and the next steps from it. The view
+// eases out to hold them and back once they have gone. A committed digit
+// stays a moment (DIGIT_STAY_MS) so it can be seen.
+const DIGIT_STAY_MS = 2500;
+const ROOTS_STAY_MS = 700;
+let branchTimer = 0;
+const fullBoards = {};
+
+function syncDigitBranch(code = state.currentCode) {
+  clearTimeout(branchTimer);
+  const L = getLayout();
+  if (!L) return;
+  const nodes = boardDigits ? [] : digitBranchFor(code || '');
+  const full = (fullBoards[L.mode] ??= computeLayout(L.mode, { digits: true }));
+  setDigitBranch(nodes, full, code || '');
+  const points = digitBranchPoints();
+  // The full board, placed on this one by the root
+  const outer = { x: L.root.x - full.root.x, y: L.root.y - full.root.y, w: full.width, h: full.height };
+  setExtent(points.length ? points : null, outer);
+}
+
+/** After a commit: the roots stay a moment, then only what is keyed now. */
+function settleDigitBranch(chars = []) {
+  clearTimeout(branchTimer);
+  const stay = chars.some((ch) => /\d/.test(ch.id)) ? DIGIT_STAY_MS : ROOTS_STAY_MS;
+  branchTimer = setTimeout(() => syncDigitBranch(), stay);
 }
 
 btnBoardDigits.addEventListener('click', () => {
@@ -1972,7 +1990,7 @@ function pointsForCode(code, withNext = true) {
   if (!L) return [];
   const on = (c) => {
     const n = NODE_BY_CODE[c];
-    return n && L.byId[n.id] ? L.byId[n.id] : null;
+    return n ? boardNode(n.id) : null;
   };
   const points = [on(code)];
   if (withNext) points.push(on(code + '.'), on(code + '-'));
@@ -1995,6 +2013,7 @@ function rebuildBoard() {
   buildPcbSvg(computeLayout(phoneBoard.matches ? 'portrait' : 'landscape', { digits: boardDigits }), inspectNode);
   fitBoard();
   zoomBoardBuilt(getLayout());
+  syncDigitBranch();
   if (state.currentCode) {
     highlightPathForCode(state.currentCode, true);
     showBranchPreview(state.currentCode);
